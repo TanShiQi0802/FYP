@@ -55,7 +55,7 @@ class CommitRevealBeacon:
 
     def for_round(self, round_no: int, reveals: Optional[Dict[int, bytes]] = None) -> bytes:
         if not reveals:
-            raise ValueError("Commit-reeval beacon needs the clients' reveals")
+            raise ValueError("Commit-reveal beacon needs the clients' reveals")
         return self.combine(round_no, reveals)
 
     def verify(self, round_no: int, beacon: bytes, reveals: Optional[Dict[int, bytes]] = None, commitments: Optional[Dict[int, bytes]] = None) -> bool:
@@ -66,3 +66,31 @@ class CommitRevealBeacon:
             if expected is None or self.commit(blob[:32], blob[32:64]) != expected:
                 return False
         return beacon == self.combine(round_no, reveals)
+
+class ServerBeacon:
+    name = "server"
+    needs_reveals = False
+
+    def __init__(self, fixed: Optional[bytes] = None) -> None:
+        self.fixed = fixed
+
+    def for_round(self, round_no: int) -> bytes:
+        return self.fixed or secrets.token_bytes(32)
+
+    def verify(self, round_no: int, beacon: bytes, reveals: Optional[Dict[int, bytes]] = None, commitments: Optional[Dict[int, bytes]] = None) -> bool:
+        return True
+
+
+def make_beacon_source(name: str, provider: Callable[[int], bytes] | None = None, fixed: bytes | None = None):
+    if name =="external":
+        if provider is None:
+            raise ValueError("The external beacon source needs a randomness provider. In deployment this is drand; in simulation any callable the Server object does not hold a reference to")
+        return ExternalBeacon(provider)
+
+    if name == "commit_reveal":
+        return CommitRevealBeacon()
+
+    if name =="server":
+        return ServerBeacon(fixed)
+
+    raise ValueError(f"unknown beacon source {name!r}")

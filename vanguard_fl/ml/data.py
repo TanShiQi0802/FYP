@@ -10,9 +10,9 @@ _TFM = transforms.Compose([
     transforms.Normalize((0.1307,), (0.3081,)),
 ])
 
-def lod_mnist(root: str = "./data") -> Tuple[datasets.MNIST, datasets.MNIST]:
+def load_mnist(root: str = "./data") -> Tuple[datasets.MNIST, datasets.MNIST]:
     train = datasets.MNIST(root, train=True, download=True, transform=_TFM)
-    test = datasets.MNIST(root, test=True, download=True, transform=_TFM)
+    test = datasets.MNIST(root, train=False, download=True, transform=_TFM)
     return train, test
 
 def partition_iid(n_samples: int, n_clients: int, seed: int = 0) -> Dict[int, np.ndarray]:

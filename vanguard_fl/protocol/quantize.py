@@ -55,16 +55,16 @@ class AdaptiveClipper:
         self.minimum = minimum
         self.history = [self.clip]
 
-    def update(self, fraction_width: float | None = None) -> float:
+    def update(self, fraction_within: float | None = None) -> float:
         if self.strategy == "fixed":
             pass
         elif self.strategy == "decay":
             self.clip = max(self.minimum, self.clip * self.decay)
         else:
-            if fraction_width is None:
-                raise ValueError("Quantile Strategy needs the aggrefated indicator")
-            frac = min(max(fraction_width, 0.0), 1.0)
-            self.clip = mqx(self.minimum, self.clip * math.exp(-self.lr*(frac - self.target)))
+            if fraction_within is None:
+                raise ValueError("Quantile strategy needs the aggregated indicator")
+            frac = min(max(fraction_within, 0.0), 1.0)
+            self.clip = max(self.minimum, self.clip * math.exp(-self.lr*(frac - self.target)))
 
         self.history.append(self.clip)
         return self.clip

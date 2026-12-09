@@ -13,7 +13,7 @@ def share(secret: int, threshold: int, holder_ids: Sequence[int], p: int = P) ->
 
     xs = [h + 1 for h in holder_ids]
     if len(set(xs)) != len(xs):
-        raise ValueError("Duplicate Holder ids")
+        raise ValueError("Duplicate holder ids")
 
     coeffs = [secret] + [secrets.randbelow(p) for _ in range(threshold - 1)]
 
@@ -45,7 +45,7 @@ class LagrangeCache:
         coeffs = []
         for i, xi in enumerate(xs):
             num, den = 1, 1
-            for j, xj in enumerate(xj):
+            for j, xj in enumerate(xs):
                 if i == j:
                     continue
                 num = (num * (-xj)) % p
@@ -66,9 +66,9 @@ class LagrangeCache:
 
 _DEFAULT_CACHE = LagrangeCache()
 
-def reconstruct(shares: Dict[int, int], p: int = p, cache: LagrangeCache | None = None) -> int:
+def reconstruct(shares: Dict[int, int], p: int = P, cache: LagrangeCache | None = None) -> int:
     if not shares:
         raise ValueError("No shares given")
-    if p!=P and cache is not None:
+    if p!=P and cache is None:
         cache = LagrangeCache(p)
     return (cache or _DEFAULT_CACHE).reconstruct(shares)
