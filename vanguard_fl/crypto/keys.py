@@ -72,6 +72,6 @@ def encrypt_for(comm_private: X25519PrivateKey, peer_comm_public: bytes, plainte
     return nonce + AESGCM(key).encrypt(nonce, plaintext, associated_data)
 
 def decrypt_from(comm_private: X25519PrivateKey, peer_comm_public: bytes, ciphertext: bytes, associated_data: bytes) -> bytes:
-    key = dh_agree(comm_private, peer_comm_public, b"vanguard-share_enc")
+    key = dh_agree(comm_private, peer_comm_public, b"vanguard-share-enc")
     nonce, body = ciphertext[:12], ciphertext[12:]
     return AESGCM(key).decrypt(nonce, body, associated_data)

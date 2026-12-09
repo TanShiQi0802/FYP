@@ -26,7 +26,7 @@ def _uniform_below(stream: bytes, offset: int, bound: int) -> tuple[int, int]:
         if v < span:
             return v % bound, offset
 
-def deterministic_algorithm(items: Sequence[int], seed: bytes) -> list[int]:
+def deterministic_permutation(items: Sequence[int], seed: bytes) -> list[int]:
     arr = list(items)
     n = len(arr)
     if n<=1:
@@ -49,13 +49,15 @@ def recommended_degree(n: int, constant: float = 4.0, minimum: int = 4) -> int:
 
 class Topology:
     def __init__(self, roster: Sequence[int], beacon: bytes, degree: int) -> None:
-        self.roster = roster
+        self.roster = list(roster)
         self.n = len(self.roster)
         if degree >= self.n:
             degree = self.n - 1
+        if degree * self.n % 2 != 0:
+            degree -= 1
         self.degree = max(0, degree)
         self.beacon = beacon
-        self.ring = deterministic_algorithm(self.roster, graph_seed(self.roster, beacon))
+        self.ring = deterministic_permutation(self.roster, graph_seed(self.roster, beacon))
         self._pos: Dict[int, int] = {cid: i for i, cid in enumerate(self.ring)}
         self._cache: Dict[int, List[int]] = {}
 
@@ -71,8 +73,8 @@ class Topology:
         half = k // 2
         idxs = set()
         for d in range(1, half + 1):
-            idxs.add(i + d % n)
-            idxs.add(i - d % n)
+            idxs.add((i + d) % n)
+            idxs.add((i - d) % n)
         if k % 2 == 1:
             idxs.add((i + n // 2)%n)
         idxs.discard(i)
@@ -83,7 +85,7 @@ class Topology:
     def edges(self) -> set[tuple[int, int]]:
         e = set()
         for cid in self.roster:
-            for nb in self.neighbors:
+            for nb in self.neighbors(cid):
                 e.add((min(cid, nb), max(cid, nb)))
         return e
 
