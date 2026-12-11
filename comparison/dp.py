@@ -68,6 +68,9 @@ class NoisyQuantizer(Quantizer):
         sigma_int = self.noise_multiplier * self.scale * self.clip
         return sigma_int ** 2 / max(self.noise_cohort, 1)
 
+    def indicator_client_variance(self) -> float:
+        return self.indicator_std ** 2 / max(self.noise_cohort, 1)
+
     def aggregare_noise_std(self, n_included: int) -> float:
         return (self.noise_multiplier * self.clip * math.sqrt(max(n_included, 0) / max(self.noise_cohort, 1)))
 
