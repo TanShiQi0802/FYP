@@ -123,13 +123,13 @@ def resolve(label: str, n_clients: int, dropout: float = 0.0, corruption_fractio
     s.rule = "tail bounds"
     return s
 
-def build_protocol(setup: Setup, client_ids: Sequence[int], beacon_proivder: Callable[[int], bytes], *, client_cls: Type[Client] = Client, failure_prob: float = 1e-6, client_kwargs: Optional[dict] = None) -> Tuple[Server, List[Client]]:
+def build_protocol(setup: Setup, client_ids: Sequence[int], beacon_provider: Callable[[int], bytes], *, client_cls: Type[Client] = Client, failure_prob: float = 1e-6, client_kwargs: Optional[dict] = None) -> Tuple[Server, List[Client]]:
     if not setup.baseline.secure:
         raise ValueError(f"{setup.label} does not use secure aggregation")
     extra = dict(client_kwargs or {})
 
     if setup.beacon == "external":
-        source = ExternalBeacon(beacon_proivder)
+        source = ExternalBeacon(beacon_provider)
         server = Server(setup.degree, setup.threshold, beacon_source=source, min_cohort=setup.min_cohort, min_survival_fraction=setup.min_survival_fraction)
         client_source = source
     else:
