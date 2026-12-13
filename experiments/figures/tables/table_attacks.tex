@@ -1,0 +1,15 @@
+\begin{table}[h]
+\centering
+\caption{Outcome of malicious-server attacks}
+\begin{tabular}{lrrrrrr}
+\hline
+Attack & B0 & B1 & B2 & B3 & B4 & B5 \\
+\hline
+isolation (declare all but one dropped) & n/a & blocked & succeeded & blocked & blocked & n/a \\
+server-chosen beacon (graph grinding) & n/a & blocked & succeeded & blocked & blocked & n/a \\
+low threshold (server announces t=2) & n/a & succeeded & succeeded & blocked & blocked & n/a \\
+lowered minimum cohort (server announces L=1) & n/a & blocked & succeeded & blocked & blocked & n/a \\
+\hline
+\end{tabular}
+\label{tab:table_attacks}
+\end{table}

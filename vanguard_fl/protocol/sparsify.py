@@ -7,7 +7,7 @@ from .topology import _uniform_below
 
 def sparsity_seed(round_seed: bytes, round_no: int) -> bytes:
     h = hashlib.sha256()
-    h.update(b"vanguard-randk-v1")
+    h.update(b"vanguard-randk")
     h.update(round_seed)
     h.update(int(round_no).to_bytes(8, "big"))
     return h.digest()

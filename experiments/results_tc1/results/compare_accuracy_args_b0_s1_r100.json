@@ -1,0 +1,34 @@
+{
+  "baselines": [
+    "B0"
+  ],
+  "epsilon": [
+    1.0,
+    2.0,
+    4.0,
+    8.0
+  ],
+  "delta": 1e-05,
+  "noise_multiplier": null,
+  "indicator_std": null,
+  "clients": 500,
+  "rounds": 100,
+  "local_epochs": 1,
+  "lr": 0.05,
+  "batch_size": 32,
+  "sparsity": 1.0,
+  "clip": 1.0,
+  "clip_strategy": "fixed",
+  "dropout": 0.0,
+  "late_dropout": 0.0,
+  "corruption": 0.2,
+  "non_iid": false,
+  "alpha": 0.5,
+  "no_error_feedback": false,
+  "device": "cuda",
+  "seed": 0,
+  "data_root": "./data",
+  "out_dir": "experiments/results",
+  "tag": "b0_s1_r100",
+  "model_dim": 18378
+}

@@ -1,0 +1,2 @@
+baseline,name,degree,threshold,clients,dropout,sparsity,non_iid,target_epsilon,noise_multiplier,final_epsilon,final_accuracy,best_accuracy,aborted_rounds,rounds,mean_seconds_local_training,mean_seconds_aggregation,mean_bytes_up_per_client
+B0,Plain FedAvg,0,0,500,0.0,1.0,False,,0.0,0.0,0.9807,0.9807,0,100,10.131825904995203,0.03361990978941321,73520.0

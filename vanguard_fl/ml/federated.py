@@ -9,6 +9,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from ..config import ProtocolConfig
+from ..privacy import PrivacyAccountant
 from ..protocol.beacon import make_beacon_source, randk_seed
 from ..protocol.client import Client
 from ..protocol.quantize import AdaptiveClipper, Quantizer
@@ -31,12 +32,13 @@ class RoundLog:
     seconds_crypto: float = 0.0
     bytes_up: float = 0.0
     bytes_down: float = 0.0
+    epsilon: float = 0.0
     stats: Dict[str, float] = field(default_factory=dict)
 
 
 class FederatedTrainer:
     def __init__(self, config: ProtocolConfig, client_loaders: Dict[int, "torch.utils.data.DataLoader"], test_loader: Optional["torch.utils.data.DataLoader"] = None,
-                 local_epochs: int = 1, lr: float = 0.05, device: str = "cpu", error_feedback: bool = True, stable_beacon: bool = False, beacon_provider: Optional[Callable[[int], bytes]] = None) -> None:
+                 local_epochs: int = 1, lr: float = 0.05, device: str = "cpu", error_feedback: bool = True, stable_beacon: bool = False, beacon_provider: Optional[Callable[[int], bytes]] = None, planned_rounds: Optional[int] = None) -> None:
         self.cfg = config
         self.device = torch.device(device)
         self.loaders = client_loaders
@@ -62,12 +64,15 @@ class FederatedTrainer:
         self.server = Server(degree, threshold, fixed_beacon=beacon, beacon_source=None if stable_beacon else source, min_cohort=config.resolved_min_cohort(), min_survival_fraction=config.min_survival_fraction)
 
         ids = sorted(self.loaders)[:config.n_clients]
-        self.clients = [Client(cid, self.server.signing.public_bytes, beacon_source=None if stable_beacon else source, corruption_fraction=config.corruption_fraction, failure_prob=config.failure_prob)
+        self.clients = [Client(cid, self.server.signing.public_bytes, beacon_source=None if stable_beacon else source, corruption_fraction=config.corruption_fraction, failure_prob=config.failure_prob, min_cohort=config.resolved_min_cohort(), min_survival_fraction=config.min_survival_fraction)
                         for cid in ids]
         self.client_ids = ids
         self.round_driver = SecureAggregationRound(self.server, self.clients, config.sparsity)
         self.clipper = AdaptiveClipper(config.clip, config.clip_strategy, config.clip_target_quantile, config.clip_lr, config.clip_decay)
-        self.quantizer = Quantizer(clip=config.clip, n_clients=len(ids), modulus=config.modulus)
+        self.noise_multiplier = config.resolved_noise_multiplier(self.dim, planned_rounds)
+        private = self.noise_multiplier > 0
+        self.quantizer = Quantizer(clip=config.clip, n_clients=len(ids), modulus=config.modulus, noise_multiplier=self.noise_multiplier, noise_cohort=config.resolved_noise_cohort(), indicator_std=config.resolved_indicator_std(), send_indicator=config.send_indicator or not private)
+        self.accountant = PrivacyAccountant(config.delta)
         self.residual: Dict[int, np.ndarray] = {cid: np.zeros(self.dim, dtype=np.float64) for cid in ids}
         self.rng = np.random.default_rng(config.seed)
         self.logs: List[RoundLog] = []
@@ -123,6 +128,7 @@ class FederatedTrainer:
         log.bytes_down = result.stats.get("bytes_down", 0.0)
 
         if not result.ok:
+            log.epsilon = self.accountant.epsilon
             self.logs.append(log)
             return log
 
@@ -138,8 +144,10 @@ class FederatedTrainer:
                 r[mask] = 0.0
                 self.residual[cid] = r
 
-        log.fraction_within_clip = result.fraction_within_clip or float("nan")
+        if result.fraction_within_clip is not None:
+            log.fraction_within_clip = result.fraction_within_clip
         self.clipper.update(result.fraction_within_clip)
+        log.epsilon = self.accountant.spend(self.quantizer.round_rdp(len(indices)))
 
         if self.test_loader is not None:
             log.loss, log.accuracy = self.evaluate()
@@ -155,7 +163,8 @@ class FederatedTrainer:
                           f"n={log.n_included:4d}  clip {log.clip:6.3f}  "
                           f"train {log.seconds_local_training:6.2f}s  "
                           f"crypto {log.seconds_crypto:6.2f}s  "
-                          f"up {log.bytes_up/1e6:7.2f}MB")
+                          f"up {log.bytes_up/1e6:7.2f}MB"
+                          + (f"  eps {log.epsilon:6.2f}" if log.epsilon else ""))
                 else:
                     print(f"round {r:3d} ABORTED: {log.reason}")
 

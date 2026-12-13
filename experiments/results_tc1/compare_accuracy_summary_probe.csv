@@ -1,0 +1,3 @@
+baseline,name,degree,threshold,clients,dropout,sparsity,non_iid,target_epsilon,noise_multiplier,final_epsilon,final_accuracy,best_accuracy,aborted_rounds,rounds,mean_seconds_local_training,mean_seconds_aggregation,mean_bytes_up_per_client
+B3,Vanguard-FL (no DP),13,13,500,0.0,0.1,False,,0.0,0.0,0.3757,0.3757,0,3,10.724265999471148,31.223388554528356,9516.0
+B4,Vanguard-FL + distributed DP,13,13,500,0.0,0.1,False,8.0,1.1051987406228598,8.0,0.3965,0.3965,0,3,10.328259959196052,31.622031232963007,9516.0

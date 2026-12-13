@@ -8,3 +8,6 @@ experiments/results/
 venv/
 .vscode/
 .idea/
+output_*.out
+error_*.err
+*.tar.gz

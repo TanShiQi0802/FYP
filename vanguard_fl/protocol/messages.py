@@ -34,7 +34,7 @@ class SetupBroadcast:
 
     def nbytes(self) -> int:
         n = len(self.roster)
-        return (8 + 4*n + len(self.beacon) + 8 + 8 + 4 + n*(4 + _KEY*3 + _SIG) + sum(len(r) for r in self.reveals.values()) + _SIG)
+        return (8 + 4*n + len(self.beacon) + 8 + 8 + 4 + sum(a.nbytes() for a in self.adverts.values()) + sum(len(r) for r in self.reveals.values()) + _SIG)
 
 @dataclass
 class ShareMessage:
@@ -98,5 +98,6 @@ class RoundResult:
     n_included: int = 0
     fraction_within_clip: float | None = None
     reason: str = ""
+    indicator_sum: float | None = None
     stats: Dict[str, float] = field(default_factory=dict)
     

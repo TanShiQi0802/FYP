@@ -1,0 +1,7 @@
+baseline,name,degree,threshold,clients,dropout,sparsity,non_iid,target_epsilon,noise_multiplier,final_epsilon,final_accuracy,best_accuracy,aborted_rounds,rounds,mean_seconds_local_training,mean_seconds_aggregation,mean_bytes_up_per_client
+B0,Plain FedAvg,0,0,20,0.0,1.0,False,,0.0,0.0,0.7241,0.7241,0,2,11.51609671767801,0.0023607155308127403,73520.0
+B1,Bonawitz 2017 (complete graph),19,10,20,0.0,1.0,False,,0.0,0.0,0.7144,0.7144,0,2,9.721311225555837,0.17210092023015022,76516.0
+B2,Bell 2020 style (mean-rule threshold),12,3,20,0.0,1.0,False,,0.0,0.0,0.7095,0.7095,0,2,9.590847132727504,0.13956495188176632,75536.0
+B3,Vanguard-FL (no DP),11,11,20,0.0,1.0,False,,0.0,0.0,0.7152,0.7152,0,2,9.82498473674059,0.18182478938251734,75396.0
+B4,Vanguard-FL + distributed DP,11,11,20,0.0,1.0,False,8.0,0.9023908914794752,8.0,0.1434,0.1434,0,2,9.487961780279875,0.21415064297616482,75396.0
+B5,Local DP (Gaussian),0,0,20,0.0,1.0,False,8.0,0.9023908845076556,8.0,0.1038,0.1038,0,2,9.50967346969992,0.008952987380325794,73520.0

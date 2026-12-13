@@ -6,7 +6,7 @@ from ..crypto.prg import prg_bytes
 
 def graph_seed(roster: Sequence[int], beacon: bytes) -> bytes:
     h = hashlib.sha256()
-    h.update(b"vanguard-topology-v1")
+    h.update(b"vanguard-topology")
     h.update(len(roster).to_bytes(4, "big"))
     for cid in roster:
         h.update(int(cid).to_bytes(4, "big"))

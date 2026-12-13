@@ -1,0 +1,5 @@
+baseline,name,degree,threshold,clients,dropout,sparsity,non_iid,target_epsilon,noise_multiplier,final_epsilon,final_accuracy,best_accuracy,aborted_rounds,rounds,mean_seconds_local_training,mean_seconds_aggregation,mean_bytes_up_per_client
+B0,Plain FedAvg,0,0,500,0.0,1.0,False,,0.0,0.0,0.9756,0.9756,0,60,10.22847550123309,0.0346555305334429,73520.0
+B3,Vanguard-FL (no DP),13,13,500,0.0,1.0,False,,0.0,0.0,0.9756,0.9756,0,60,9.93615968329832,4.021649790679415,75676.0
+B4,Vanguard-FL + distributed DP,13,13,500,0.0,1.0,False,4.0,8.968043422457683,4.0000000000000036,0.8921,0.9107,0,60,9.848175571020693,5.056023760108898,75676.0
+B5,Local DP (Gaussian),0,0,500,0.0,1.0,False,4.0,8.968042103119371,4.0000000000000036,0.098,0.1043,0,60,9.939788759065172,0.2100467707340916,73520.0

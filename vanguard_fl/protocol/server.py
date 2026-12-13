@@ -3,6 +3,7 @@ import hashlib
 import math
 import secrets
 import time
+from dataclasses import replace
 from typing import Dict, Iterable, List, Optional, Sequence
 import numpy as np
 from ..crypto import keys as ck
@@ -10,6 +11,8 @@ from ..crypto.field import field_to_bytes
 from ..crypto.prg import prg_vector
 from ..crypto.shamir import LagrangeCache
 from ..crypto.keys import keypair_from_private_int
+from ..config import default_min_cohort
+from ..privacy import signed_mod
 from .beacon import randk_seed
 from .client import pair_label, pair_sign, roster_message, self_label, setup_message
 from .messages import (
@@ -73,7 +76,7 @@ class Server:
 
         degree = min(self.degree, len(roster) - 1)
         threshold = min(self.threshold, degree)
-        min_cohort = (self.min_cohort if self.min_cohort is not None else max(10, int(math.ceil(0.5 * len(roster)))))
+        min_cohort = self.min_cohort if self.min_cohort is not None else default_min_cohort(len(roster))
 
         setup = SetupBroadcast(round_no=round_no, roster=roster, beacon=beacon, degree=degree, threshold=threshold, adverts=by_id, min_cohort=min_cohort, min_survival_fraction=self.min_survival_fraction, reveals=reveals)
         setup.signature = ck.sign(self.signing, setup_message(round_no, roster, beacon, degree, threshold, min_cohort, self.min_survival_fraction),)
@@ -81,9 +84,22 @@ class Server:
         self.setup = setup
         self.topology = Topology(roster, beacon, degree)
         self.bytes_up += sum(a.nbytes() for a in adverts)
-        self.bytes_down += setup.nbytes() * len(roster)
         self.timings['phase1_setup'] = time.perf_counter() - t0
         return setup
+
+    def deliver_setup(self, setup: SetupBroadcast) -> Dict[int, SetupBroadcast]:
+        t0 = time.perf_counter()
+        views: Dict[int, SetupBroadcast] = {}
+        if getattr(self.beacon_source, "needs_reveals", False):
+            views = {cid: setup for cid in setup.roster}
+        else:
+            graph = Topology(setup.roster, setup.beacon, setup.degree)
+            for cid in setup.roster:
+                wanted = graph.neighbors(cid)
+                views[cid] = replace(setup, adverts={v: setup.adverts[v] for v in wanted if v in setup.adverts})
+        self.bytes_down += sum(v.nbytes() for v in views.values())
+        self.timings["phase1_setup"] = self.timings.get("phase1_setup", 0.0) + time.perf_counter() - t0
+        return views
 
     def route_shares(self, messages: Iterable[ShareMessage]) -> Dict[int, List[ShareMessage]]:
         out: Dict[int, List[ShareMessage]] = {}
@@ -184,11 +200,11 @@ class Server:
                 else:
                     total = total + m
 
-        indicator_sum = int(total[-1])
+        indicator_sum = signed_mod(int(total[-1]), quantizer.modulus) if quantizer.send_indicator else None
         aggregate = quantizer.decode(total[:-1])
         self.timings["phase4_reconstruct"] = time.perf_counter() - t0
 
-        return RoundResult(round_no=self.round_no, ok=True, aggregate=aggregate, n_included=len(survivors), fraction_within_clip=indicator_sum / max(len(survivors), 1), 
+        return RoundResult(round_no=self.round_no, ok=True, aggregate=aggregate, n_included=len(survivors), fraction_within_clip=None if indicator_sum is None else indicator_sum / max(len(survivors), 1), indicator_sum=indicator_sum, 
                            stats={
                                "bytes_up": float(self.bytes_up),
                                "bytes_down": float(self.bytes_down),
