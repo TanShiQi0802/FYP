@@ -1,0 +1,46 @@
+baseline,name,n_clients,dropout,gamma,feasible,degree,threshold,exposure_prob,expected_exposed_clients,per_client_robustness_failure,round_abort_bound,rule
+B1,Bonawitz 2017 (complete graph),24,0.0,0.2,True,23,12,0.0005973937086924227,0.014337449008618143,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),24,0.0,0.2,True,13,3,0.4983478198272004,11.960347675852809,0.0,0.0,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),24,0.0,0.2,True,11,11,2.0480000000000012e-08,4.915200000000003e-07,0.0,0.0,tail bounds
+B1,Bonawitz 2017 (complete graph),24,0.1,0.2,True,23,12,0.0005973937086924227,0.014337449008618143,4.6757682627953134e-07,1.1221843830708751e-05,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),24,0.1,0.2,True,13,3,0.4983478198272004,11.960347675852809,6.435999999999985e-10,1.5446399999999964e-08,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),24,0.1,0.2,False,,,,,,,"no (k, t) meets both tail bounds"
+B1,Bonawitz 2017 (complete graph),24,0.3,0.2,True,23,12,0.0005973937086924227,0.014337449008618143,0.021448001546033973,0.5147520371048153,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),24,0.3,0.2,False,,,,,,,"no (k, t) meets both tail bounds"
+B3,Vanguard-FL (no DP),24,0.3,0.2,False,,,,,,,"no (k, t) meets both tail bounds"
+B1,Bonawitz 2017 (complete graph),50,0.0,0.2,True,49,25,1.2936324498987647e-06,6.468162249493823e-05,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),50,0.0,0.2,True,16,4,0.40186567448985633,20.093283724492817,0.0,0.0,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),50,0.0,0.2,True,12,12,4.096000000000002e-09,2.0480000000000011e-07,0.0,0.0,tail bounds
+B1,Bonawitz 2017 (complete graph),50,0.1,0.2,True,49,25,1.2936324498987647e-06,6.468162249493823e-05,5.612342700839137e-13,2.8061713504195685e-11,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),50,0.1,0.2,True,16,4,0.40186567448985633,20.093283724492817,4.1810499999999884e-11,2.090524999999994e-09,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),50,0.1,0.2,True,44,26,1.4885039312792308e-08,7.442519656396154e-07,1.1720225781473931e-08,5.860112890736966e-07,tail bounds
+B1,Bonawitz 2017 (complete graph),50,0.3,0.2,True,49,25,1.2936324498987647e-06,6.468162249493823e-05,0.0016513635811191195,0.08256817905595598,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),50,0.3,0.2,True,28,6,0.49946693174768136,24.973346587384068,1.7038998507268455e-08,8.519499253634228e-07,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),50,0.3,0.2,False,,,,,,,"no (k, t) meets both tail bounds"
+B1,Bonawitz 2017 (complete graph),100,0.0,0.2,True,99,50,1.3286199631860411e-11,1.3286199631860412e-09,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),100,0.0,0.2,True,19,4,0.5449112576542119,54.49112576542119,0.0,0.0,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),100,0.0,0.2,True,12,12,4.096000000000002e-09,4.0960000000000023e-07,0.0,0.0,tail bounds
+B1,Bonawitz 2017 (complete graph),100,0.1,0.2,True,99,50,1.3286199631860411e-11,1.3286199631860412e-09,3.2321822349737128e-24,3.2321822349737127e-22,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),100,0.1,0.2,True,19,4,0.5449112576542119,54.49112576542119,7.204239999999975e-14,7.204239999999975e-12,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),100,0.1,0.2,True,46,27,9.644507769021247e-09,9.644507769021248e-07,4.193095990843653e-09,4.193095990843653e-07,tail bounds
+B1,Bonawitz 2017 (complete graph),100,0.3,0.2,True,99,50,1.3286199631860411e-11,1.3286199631860412e-09,1.5547799761443383e-05,0.0015547799761443382,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),100,0.3,0.2,True,29,6,0.5365960659825958,53.65960659825958,6.153652295998765e-09,6.153652295998765e-07,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),100,0.3,0.2,False,,,,,,,"no (k, t) meets both tail bounds"
+B1,Bonawitz 2017 (complete graph),500,0.0,0.2,True,499,250,1.0387845432638424e-50,5.193922716319212e-48,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),500,0.0,0.2,True,25,6,0.38331058822063124,191.65529411031562,0.0,0.0,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),500,0.0,0.2,True,13,13,8.192000000000005e-10,4.096000000000003e-07,0.0,0.0,tail bounds
+B1,Bonawitz 2017 (complete graph),500,0.1,0.2,True,499,250,1.0387845432638424e-50,5.193922716319212e-48,2.6500729915634755e-113,1.3250364957817378e-110,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),500,0.1,0.2,True,25,6,0.38331058822063124,191.65529411031562,3.2219712459999863e-16,1.6109856229999932e-13,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),500,0.1,0.2,True,51,30,1.3604533901256082e-09,6.802266950628041e-07,8.532862033279632e-10,4.266431016639816e-07,tail bounds
+B1,Bonawitz 2017 (complete graph),500,0.3,0.2,True,499,250,1.0387845432638424e-50,5.193922716319212e-48,5.182509005782317e-21,2.5912545028911584e-18,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),500,0.3,0.2,True,33,7,0.49958254615951453,249.79127307975727,1.0920458545191335e-09,5.460229272595667e-07,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),500,0.3,0.2,True,120,53,1.7893037114890171e-09,8.946518557445085e-07,1.2020787854217148e-09,6.010393927108574e-07,tail bounds
+B1,Bonawitz 2017 (complete graph),1000,0.0,0.2,True,999,500,0.0,0.0,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),1000,0.0,0.2,True,28,6,0.49946693174768136,499.4669317476814,0.0,0.0,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),1000,0.0,0.2,True,13,13,8.192000000000005e-10,8.192000000000006e-07,0.0,0.0,tail bounds
+B1,Bonawitz 2017 (complete graph),1000,0.1,0.2,True,999,500,0.0,0.0,0.0,0.0,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),1000,0.1,0.2,True,28,6,0.49946693174768136,499.4669317476814,5.940091269999971e-19,5.940091269999971e-16,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),1000,0.1,0.2,True,53,31,8.823124246167696e-10,8.823124246167696e-07,3.063390765790189e-10,3.0633907657901887e-07,tail bounds
+B1,Bonawitz 2017 (complete graph),1000,0.3,0.2,True,999,500,0.0,0.0,4.3265132071693144e-40,4.326513207169314e-37,"complete graph, t = majority of neighbours"
+B2,Bell 2020 style (mean-rule threshold),1000,0.3,0.2,True,34,7,0.5338601154952953,533.8601154952953,3.9649232764277434e-10,3.9649232764277434e-07,mean rule t > gamma * k
+B3,Vanguard-FL (no DP),1000,0.3,0.2,True,124,55,7.380131447200212e-10,7.380131447200212e-07,8.672730017680658e-10,8.672730017680658e-07,tail bounds

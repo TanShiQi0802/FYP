@@ -3,11 +3,12 @@ import hashlib
 import secrets
 from typing import Dict, List, Optional, Sequence
 import numpy as np
-from ..config import degree_floor, privacy_threshold_floor
+from ..config import default_min_cohort, degree_floor, privacy_threshold_floor
 from ..crypto import keys as ck
 from ..crypto.field import field_to_bytes
 from ..crypto.prg import prg_vector
 from ..crypto.shamir import share
+from ..privacy import noise_rng, sample_skellam
 from .beacon import randk_seed
 from .messages import (
     KeyAdvert,
@@ -23,10 +24,10 @@ from .sparsify import plan
 from .topology import Topology
 
 class ProtocolViolation(Exception):
-    """ """
+    pass
 
-def _advert_message(round_no: int, client_id: int, mask_pub: bytes, comm_pub: bytes) -> bytes:
-    return (b"vanguard-advert|" + round_no.to_bytes(8, "big") + int(client_id).to_bytes(4, "big") + mask_pub + comm_pub)
+def _advert_message(round_no: int, client_id: int, mask_pub: bytes, comm_pub: bytes, commitment: bytes = b"") -> bytes:
+    return (b"vanguard-advert|" + round_no.to_bytes(8, "big") + int(client_id).to_bytes(4, "big") + mask_pub + comm_pub + commitment)
 
 def setup_message(round_no: int, roster: Sequence[int], beacon: bytes, degree: int, threshold: int, min_cohort: int = 0, min_survival_fraction: float = 0.0) -> bytes:
     h = hashlib.sha256()
@@ -65,12 +66,15 @@ def pair_sign(me: int, other: int) -> int:
     return 1 if me < other else -1
 
 class Client:
-    def __init__(self, client_id: int, server_signing_public: bytes, beacon_source=None, corruption_fraction: float = 0.2, failure_prob: float = 1e-6) -> None:
+    def __init__(self, client_id: int, server_signing_public: bytes, beacon_source=None, corruption_fraction: float = 0.2, failure_prob: float = 1e-6, min_cohort: Optional[int] = None, min_survival_fraction: Optional[float] = None, noise_seed: Optional[int] = None) -> None:
         self.id = client_id
         self.server_signing_public = server_signing_public
         self.beacon_source = beacon_source
         self.corruption_fraction = corruption_fraction
         self.failure_prob = failure_prob
+        self.agreed_min_cohort = min_cohort
+        self.agreed_min_survival_fraction = 0.5 if min_survival_fraction is None else min_survival_fraction
+        self._noise = noise_rng(noise_seed)
         self.comm = ck.gen_comm_keypair()
         self.signing = ck.gen_signing_keypair()
         self.round_no: int = -1
@@ -100,12 +104,12 @@ class Client:
         self.held_key_shares.clear()
         self._answered_roster = None
         self._released_targets.clear()
-        sig = ck.sign(self.signing, _advert_message(round_no, self.id, self.mask.public_bytes, self.comm.public_bytes))
         commitment = b""
         if getattr(self.beacon_source, "needs_reveals", False):
             self._beacon_rho = secrets.token_bytes(32)
             self._beacon_nonce = secrets.token_bytes(32)
             commitment = self.beacon_source.commit(self._beacon_rho, self._beacon_nonce)
+        sig = ck.sign(self.signing, _advert_message(round_no, self.id, self.mask.public_bytes, self.comm.public_bytes, commitment))
 
         return KeyAdvert(self.id, self.mask.public_bytes, self.comm.public_bytes, self.signing.public_bytes, sig, commitment)
 
@@ -125,14 +129,10 @@ class Client:
         if not ck.verify(self.server_signing_public, setup.signature, digest):
             raise ProtocolViolation("setup broadcast signature invalid")
 
-        for cid in setup.roster:
-            advert = setup.adverts[cid]
-            if advert.client_id != cid:
-                raise ProtocolViolation(f"advert filed under slot {cid} claims to be client {advert.client_id}")
-
-            msg = _advert_message(setup.round_no, cid, advert.mask_public, advert.comm_public)
-            if not ck.verify(advert.signing_public, advert.signature, msg):
-                raise ProtocolViolation(f"unsigned or forged key advert for client {cid}")
+        full_check = bool(getattr(self.beacon_source, "needs_reveals", False))
+        if full_check:
+            for cid in setup.roster:
+                self._check_advert(setup, cid)
 
         if self.beacon_source is not None:
             commitments = {cid: a.beacon_commitment for cid, a in setup.adverts.items()}
@@ -140,7 +140,6 @@ class Client:
                 raise ProtocolViolation(
                     f"beacon does not match the {self.beacon_source.name} source: "
                     f"the server may have chosen it")
-
 
         n = len(setup.roster)
         k_floor = degree_floor(n, self.corruption_fraction, self.failure_prob)
@@ -154,6 +153,15 @@ class Client:
              raise ProtocolViolation(
                 f"threshold {setup.threshold} below the local floor {t_floor} for degree {setup.degree}: a corrupt coalition would reach it"
             )
+        l_floor = default_min_cohort(n) if self.agreed_min_cohort is None else self.agreed_min_cohort
+        if setup.min_cohort < l_floor:
+            raise ProtocolViolation(
+                f"minimum cohort {setup.min_cohort} below the agreed {l_floor}: the server may be preparing to isolate a client"
+            )
+        if setup.min_survival_fraction < self.agreed_min_survival_fraction:
+            raise ProtocolViolation(
+                f"minimum surviving fraction {setup.min_survival_fraction:.0%} below the agreed {self.agreed_min_survival_fraction:.0%}"
+            )
 
         self.threshold = setup.threshold
         self.beacon = setup.beacon
@@ -163,6 +171,9 @@ class Client:
         self.neighbors = self.topology.neighbors(self.id)
         if len(self.neighbors) < self.threshold:
             raise ProtocolViolation(f"degree {len(self.neighbors)} below threshold {self.threshold}")
+        if not full_check:
+            for v in self.neighbors:
+                self._check_advert(setup, v)
         label = pair_label(setup.round_no)
         for v in self.neighbors:
             self.pair_seeds[v] = ck.dh_agree(self.mask.private, setup.adverts[v].mask_public, label)
@@ -176,6 +187,17 @@ class Client:
             ct = ck.encrypt_for(self.comm.private, setup.adverts[v].comm_public, blob, aad)
             out.append(ShareMessage(self.id, v, setup.round_no, ct))
         return out
+
+    @staticmethod
+    def _check_advert(setup: SetupBroadcast, cid: int) -> None:
+        advert = setup.adverts.get(cid)
+        if advert is None:
+            raise ProtocolViolation(f"setup is missing the key advert of client {cid}")
+        if advert.client_id != cid:
+            raise ProtocolViolation(f"advert filed under slot {cid} claims to be client {advert.client_id}")
+        msg = _advert_message(setup.round_no, cid, advert.mask_public, advert.comm_public, advert.beacon_commitment)
+        if not ck.verify(advert.signing_public, advert.signature, msg):
+            raise ProtocolViolation(f"unsigned or forged key advert for client {cid}")
 
     @staticmethod
     def _share_aad(round_no: int, sender: int, receiver: int) -> bytes:
@@ -198,12 +220,18 @@ class Client:
 
         clipped_full, _, within = clip_l2(np.asarray(gradient, dtype=np.float64), broadcast.clip)
         seed = randk_seed(self.beacon, broadcast.round_no)
-        indices, _ = plan(gradient.size, sparsity, seed, broadcast.round_no)
+        indices, _ = plan(clipped_full.size, sparsity, seed, broadcast.round_no)
         clipped = clipped_full[indices]
 
-        body = quantizer.encode(clipped)
-        indicator = np.array([1 if within else 0], dtype=np.uint32)
-        vector = np.concatenate([body, indicator])
+        body = quantizer.encode(clipped).astype(np.int64)
+        bit = (1 if within else 0) if quantizer.send_indicator else 0
+        if quantizer.private:
+            body = body + sample_skellam(self._noise, quantizer.client_noise_variance(), body.size)
+            if quantizer.send_indicator:
+                if quantizer.indicator_std <= 0:
+                    raise ProtocolViolation("the clip indicator must be noised when differential privacy is on")
+                bit += int(sample_skellam(self._noise, quantizer.indicator_client_variance(), 1)[0])
+        vector = np.mod(np.concatenate([body, np.array([bit], dtype=np.int64)]), quantizer.modulus).astype(np.uint32)
         self.payload_dim = vector.size
         vector = vector + self._masks(vector.size)
 
@@ -217,7 +245,7 @@ class Client:
             if pair_sign(self.id, v) > 0:
                 acc = acc + m
             else:
-                acc = acc -m
+                acc = acc - m
         return acc
 
     def on_roster(self, ann: RosterAnnouncement) -> ShareRelease:

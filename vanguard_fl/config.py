@@ -31,12 +31,49 @@ class ProtocolConfig:
 
     modulus: int = 1<<32
 
+    noise_multiplier: float = 0.0
+    target_epsilon: Optional[float] = None
+    delta: float = 1e-5
+    indicator_std: Optional[float] = None
+
     seed: int = 0
 
     def resolved_min_cohort(self) -> int:
         if self.min_cohort is not None:
             return self.min_cohort
-        return max(10, int(math.ceil(0.5 * self.n_clients)))
+        return default_min_cohort(self.n_clients)
+
+    @property
+    def private(self) -> bool:
+        return self.noise_multiplier > 0 or self.target_epsilon is not None
+
+    @property
+    def send_indicator(self) -> bool:
+        return self.clip_strategy == "quantile"
+
+    def resolved_noise_cohort(self) -> int:
+        from .privacy import honest_noise_cohort
+        return honest_noise_cohort(self.resolved_min_cohort(), self.n_clients, self.corruption_fraction)
+
+    def resolved_indicator_std(self) -> float:
+        from .privacy import default_indicator_std
+        if not (self.private and self.send_indicator):
+            return 0.0
+        if self.indicator_std is not None:
+            return self.indicator_std
+        return default_indicator_std(self.resolved_noise_cohort())
+
+    def resolved_noise_multiplier(self, dim: int, rounds: Optional[int] = None) -> float:
+        from .privacy import calibrate_noise, distributed_epsilon
+        if self.target_epsilon is None:
+            return self.noise_multiplier
+        if rounds is None:
+            raise ValueError("calibrating to a target epsilon needs the number of rounds")
+        sent = max(1, int(round(dim * float(self.sparsity))))
+        return calibrate_noise(lambda z: distributed_epsilon(
+            z, clip=self.clip, n_clients=self.n_clients, noise_cohort=self.resolved_noise_cohort(),
+            dim=sent, rounds=rounds, delta=self.delta, indicator_std=self.resolved_indicator_std(),
+            modulus=self.modulus), self.target_epsilon)
 
     def resolved_degree(self) -> int:
         from .protocol.topology import recommended_degree
@@ -75,6 +112,9 @@ class ProtocolConfig:
             )
 
         return warnings
+
+def default_min_cohort(n_clients: int) -> int:
+    return max(10, int(math.ceil(0.5 * n_clients)))
 
 def binom_below(k: int, t: int, p: float) -> float:
     from math import comb

@@ -1,0 +1,20 @@
+\begin{table}[h]
+\centering
+\caption{Vanguard-FL cost per round (10% of coordinates sent)}
+\begin{tabular}{lrrrrrr}
+\hline
+N & Dropout & k/t & Client (ms) & Server (s) & Upload B3 (KB) & Upload B0 (KB) \\
+\hline
+100 & 0% & 12/12 & 7.3 & 0.19 & 9.2 & 7.2 \\
+100 & 10% & 46/27 & 16.2 & 0.40 & 12.9 & 6.5 \\
+100 & 30% & infeasible & - & - & - & - \\
+500 & 0% & 13/13 & 7.7 & 0.93 & 9.3 & 7.2 \\
+500 & 10% & 51/30 & 17.7 & 2.20 & 13.6 & 6.5 \\
+500 & 30% & 120/53 & 38.1 & 4.13 & 20.4 & 5.0 \\
+1000 & 0% & 13/13 & 8.2 & 1.86 & 9.3 & 7.2 \\
+1000 & 10% & 53/31 & 18.7 & 4.53 & 13.8 & 6.5 \\
+1000 & 30% & 124/55 & 40.0 & 8.46 & 21.0 & 5.0 \\
+\hline
+\end{tabular}
+\label{tab:table_cost_users_dropout}
+\end{table}
