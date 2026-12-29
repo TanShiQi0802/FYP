@@ -1,0 +1,31 @@
+\begin{abstract}
+Federated learning allows client to train a shared model without sharing their private data. 
+However, clients' model updates can still reveal sensitive data or even the data itself. 
+To address this issue, secure aggregation is introduced.
+It allows the server to learn only the sum of the updates rather than individual ones. 
+Despite this, existing secure aggregation protocols still have weaknesses, such as a malicious server is able to choose the communication graph, 
+weaken the security settings, or declare all but one client dropped to isolate its update.
+For secure aggregation carried out over multiple rounds, even only the total sum can reveal information.
+
+This project designs and implements Vanguard-FL, a secure aggregation protocol for a malicious server and honest-but-curious client.
+In each round, the sparse communication graph is derived from a public randomness beacon, stopping the server from redrawing the graph until a desired one. 
+The degree and threshold are chosen from binomial tail bounds and re-checked by every client, 
+and clients release shares only if sufficient number of the cohort survives. 
+The protocol also includes differential privacy by adding it inside the masks as Skellam noise is distributed over the clients guaranteed to be honest.
+To reduce communication cost, updates are compressed by beacon-seeded random sparsification with error feedback. 
+The system is implementated with X25519, Ed25519, AES-GCM, HKDF and
+Shamir secret sharing, and is covered by 97 tests.
+
+On MNIST dataset, Vanguard-FL without noise and plain federated averaging achieve similar performance. 
+Their differences in test accuracy are within 0.3 percentage points in every configuration but one. 
+With noise at $\varepsilon = 4$ it reaches 85.5\% accuracy with 500 clients and 88.7\% with 1{,}000. 
+In contrast, local differential privacy produces accuracy levels close to random guessing. 
+In terms of performance, each client spends 7--40\,ms of processing time and uploads an additional 2--16\,KB per round than plain federated averaging, 
+depending on the dropout rate the parameters are designed for. 
+Vanguard-FL also successfully blocked all the four malicious server attacks addressed in the protocol itself. 
+However, Vanguard-FL still have some main limitations.
+For instance, differential privacy needs large number of clients, often over hundred to be useful, 
+rounds must abort once the dropout exceeds the design rate, 
+and a server can still send different models to different clients,
+which remains an issue for future improvement.
+\end{abstract}

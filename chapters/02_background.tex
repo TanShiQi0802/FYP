@@ -1,0 +1,278 @@
+\chapter{Background}\label{ch:background}
+
+This chapter introduces the ideas Vanguard-FL builds on: federated averaging, the privacy attacks that
+motivate protecting updates, the cryptographic building blocks, secure aggregation, differential privacy,
+and communication compression.
+
+\section{Federated Averaging}\label{sec:fedavg}
+
+Federated averaging (FedAvg) combines local stochastic gradient descent (SGD) 
+on each client with model
+averaging at the server~\cite{mcmahan2017communication}. 
+SIn this approach, the data is partitioned over $K$ clients
+where client $k$ holds $n_k$ out of the $n$ data points. 
+The overall training objective is a weighted average of the
+clients' local objectives~\cite{mcmahan2017communication}:
+\[
+f(w) = \sum_{k=1}^{K} \frac{n_k}{n} F_k(w),
+\qquad
+F_k(w) = \frac{1}{n_k} \sum_{i \in \mathcal{P}_k} f_i(w),
+\]
+where $\mathcal{P}_k$ is the set of data points held by client $k$ 
+and $f_i$ is the loss for data point $i$. 
+Each round,
+the server sends the current model $W_r$ to the participating clients. 
+Each client trains model locally by running a few epochs of SGD on its own local data, 
+starting from $W_r$, 
+and returns its update $\Delta_k = W_k^{\mathrm{local}} - W_r$ to the server. 
+The server then combines the client updates using the weighted average:
+\[
+W_{r+1} = W_r + \sum_{k} \frac{n_k}{n}\, \Delta_k .
+\]
+In Vanguard-FL experiments, every client holds the same amount of data, 
+thus the weights are equal 
+and the update is the plain mean of the $\Delta_k$. 
+The server then only needs the sum of the client updates, 
+which works well with secure aggregation 
+that allows server to get the combined updates 
+without learning each client's individual contribution.
+
+\section{Privacy Attacks on Model Updates}\label{sec:attacks}
+
+Section~\ref{sec:motivation} introduced the two attack families that led to the motivation of this project.
+The first is \emph{Reconstruction} attacks which recover raw training data from a single update: 
+Zhu et al.\ successfully recover images and text from shared gradients~\cite{zhu2019deep}, 
+and Geiping et al.\ show that this type of attack can work for trained deep neural networks including high resolution images~\cite{geiping2020inverting}. 
+The second is \emph{Membership inference} attacks which have a different goal. They try to determine whether a particular record was used during training.
+These attacks have been studied both from a trained model~\cite{shokri2017membership} 
+as well as from the parameter updates exchanged in federated learning~\cite{nasr2019comprehensive}. 
+Both attacks take advantage of individual clients' updates, 
+Secure aggregation helps in removing the first, by hiding individual updates from the server. 
+On the other hand, differential privacy limits the second, by bounding how much any
+one client can affect the released result.
+
+\section{Cryptographic Building Blocks}\label{sec:crypto}
+
+\textbf{Shamir secret sharing.} 
+A $(t, n)$ threshold scheme in Shamir secret sharing divides a secret into $n$ shares. 
+Any $t$ shares can recover the original secret, 
+while fewer than $t$ shares reveal no information about it~\cite{shamir1979share}.
+Shamir's scheme is based on polynomial interpolation: 
+$t$ points with distinct $x$-coordinates determine
+exactly one polynomial of degree $t - 1$~\cite{shamir1979share}. 
+To share a secret $s$, the dealer picks a
+random polynomial $f$ of degree $t - 1$ with $f(0) = s$ 
+and gives shareholder $i$ the share $f(i)$. 
+All arithmetic calculations is modulo a prime number. 
+For example, with $t = 2$ and prime 11, the secret $s = 7$ and the random
+polynomial $f(x) = 7 + 3x$ give the shares $f(1) = 10$, $f(2) = 2$ and $f(3) = 5$. 
+Any two shares are enough to determine
+the line and reconstruct the original secret $f(0) = 7$. 
+one share alone is consistent with every possible secret, thus it reveal nothing about the secret.
+
+\textbf{Diffie--Hellman key agreement.} 
+Diffie-Hellman allows two parties to agree on a shared secret over a public communication channel
+without directly sending it~\cite{diffie1976new}: 
+each party publishes a public key, 
+and each combines its own private
+key with the other's public key to obtain the same secret. 
+X25519 is Diffie--Hellman implementation based on Curve25519~\cite{bernstein2006curve25519}. 
+In this implementation, each user has a 32-byte secret key and a 32-byte public key, 
+and each pair of users shares a 32-byte secret~\cite{bernstein2006curve25519}. 
+Its constant time implementation helps to protect against timing attacks~\cite{bernstein2006curve25519}.
+
+\textbf{Digital Signatures.} 
+A digital signature scheme are used to verify the identity of the sender and that a message has not been tampered with
+Anyone holding the sender's public can check the signature,
+while only the owner who has the private key can create a signature.
+Ed25519 is commonly used due to its fast verification, with 32-byte public keys and 64-byte
+signatures~\cite{bernstein2012highspeed}.
+
+\textbf{Key derivation.} A shared Diffie--Hellman secret is not itself a uniformly random key, 
+thus it cannot be used directly as an encryption key. 
+HKDF turns it into one in two steps: extraction and expansion. 
+It first extracts a short uniformly random key 
+and then expanding it to the required length~\cite{krawczyk2010hkdf}. 
+A context string can be passed to the expansion step to bind each derived key to its purpose, 
+This ensures that keys derived from the same secret but different purposes remain independent~\cite{krawczyk2010hkdf}.
+
+\textbf{Authenticated encryption.} 
+An authenticated encryption scheme protects both privacy and integrity of messages.
+AES-GCM for instance, encrypts a message and attaches a authentication tag
+which allow the receiver to detect any modifications to the ciphertext. 
+Associated data, such as the sender and receiver identifiers, 
+can be included without encryption. 
+This helps to protect a ciphertext from being passed off as one sent between different parties.
+
+\section{Secure Aggregation}\label{sec:secagg}
+
+\textbf{Pairwise masks.} Bonawitz et al. introduces a secure aggregation protocol 
+in which every pair of users $u < v$ agrees a seed $s_{u,v}$ using Diffie--Hellman. 
+User $u$ adds the pseudorandom mask $\mathrm{PRG}(s_{u,v})$ to its input 
+and user $v$ subtracts it, 
+thus the mask cancels each other when the inputs are summed~\cite{bonawitz2017practical}. 
+For example, consider three clients holding $x_1 = 4$, $x_2 = 6$ and
+$x_3 = 1$, 
+and pairwise masks $p_{1,2} = 9$, $p_{1,3} = 2$ and $p_{2,3} = 5$, 
+the server receives
+$y_1 = 4 + 9 + 2 = 15$, $y_2 = 6 - 9 + 5 = 2$ 
+and $y_3 = 1 - 2 - 5 = -6$. 
+Each $y_u$ alone looks random, but adding them recover the correct sum without pairwise masks' values.
+$y_1 + y_2 + y_3 = 11 = x_1 + x_2 + x_3$. 
+In practice, all arithmetic is performed over modulo of a power of two, so the masked
+values are uniformly distributed.
+
+\textbf{Dropout recovery and double masking.} 
+A user may drop out after the others have added its masks,
+thus when the server calculates the aggregate sum from all clients, 
+the masks no longer cancel. 
+To handle this, each user secretly distributes its Diffie--Hellman secret key among the other clients.
+The server then can rebuild a dropped user's masks from $t$ shares. 
+However, this creates a new security issue: 
+a malicious server could learn a user's input simply by claiming that the user dropped out 
+and attempt to rebuild its masks~\cite{bonawitz2017practical}. 
+Bonawitz et al. solves this by double masking: 
+besides pairwise mask, each user also adds a self-mask from a fresh seed $b_u$, 
+which it secret-shares as well. 
+An honest client will never reveal both the share of $b_u$ 
+and the share of the secret key for the same user~\cite{bonawitz2017practical}. 
+Dropouts are very common in practice due to connection problems, 
+and production systems tolerate a configurable number of them~\cite{bonawitz2019towards}.
+
+\textbf{The cost of a complete graph.} In the original protocol of Bonawitz et al., 
+every client shares masks with all other clients. 
+Thus, its computational cost is quadratic for the users 
+and cubic for the server~\cite{bonawitz2017practical}. 
+The server's work also grows with the number of dropouts, 
+since every dropped user's masks must be removed from every surviving user~\cite{bonawitz2017practical}. 
+Bell et al.\ proposed a more efficient approach, 
+showing that this is unnecessary: 
+it is sufficient for each client to share masks with only $k = O(\log n)$ neighbours in
+a $k$-regular communication graph~\cite{bell2020secure}, 
+This approach gives only polylogarithmic cost per client rather than quadratic. 
+This reduces the communication overhead between clients.
+The neighbours and the threshold must then be chosen carefully
+to reduce the probability that a coalition of corrupt clients will to hold $t$ shares of anyone, 
+and dropouts are unlikely to leave anyone with fewer than $t$ surviving shareholders.
+Bell et al.\ use a Harary graph, which is $k$-connected~\cite{harary1962maximum}, 
+so it stays connected even after any $k - 1$ clients are dropped.
+
+\section{Differential Privacy}\label{sec:dp}
+
+\textbf{Definition.} A randomised algorithm $M$ satisfies $(\varepsilon, \delta)$-differentially private if, 
+for all pairs of inputs $x, y$ that differ in one entry and all sets of outputs $S$,
+\[
+\Pr[M(x) \in S] \le e^{\varepsilon} \Pr[M(y) \in S] + \delta
+\]
+\cite{dwork2006calibrating,dwork2014algorithmic}.
+The privacy level depends mainly on $\varepsilon$ and $\delta$.
+A smaller $\varepsilon$ means that the output barely changes when any one entry is added or removed hence stronger privacy. 
+One common way to to acheive differential privacy is adding noise to the output. 
+The ammount of noise depends on the \emph{sensitivity} of the released function, 
+which measures how much its output can change when one record is modified~\cite{dwork2006calibrating}. 
+The Gaussian mechanism adds noise sampled from $\mathcal{N}(0, \sigma^2)$ to each coordinate, 
+with standard deviation, $\sigma$ proportional to the $L_2$ sensitivity~\cite{dwork2014algorithmic}. 
+Differential privacy has a nice post-processing property: 
+any futher computation on a differentially private output is still
+differentially private with the same parameters, hence the original privacy remains~\cite{dwork2014algorithmic}.
+
+\textbf{Clipping and user-level privacy.} 
+The gradient of an arbitrary loss has unbounded sensitivity as it can have very large values.
+DP-SGD addresses this by by clipping each gradient to a maximum $L_2$ norm 
+before adding Gaussian noise~\cite{abadi2016deep}. 
+In federated learning, privacy is usally applied at client level rather than individual data point level.
+For example: DP-FedAvg clips each user's whole update 
+and adds Gaussian noise to the aggregated update~\cite{mcmahan2018learning}. 
+This protects clients with user-level differential privacy at a small cost in accuracy~\cite{mcmahan2018learning}. 
+Vanguard-FL uses the same user-level privacy unit, 
+thus the privacy gurantee applies when one client is added or removed from the training process.
+
+\textbf{Accounting over many rounds.}
+Differential privacy weakens with more training rounds as 
+training releases a noisy aggregate in every round, 
+and the privacy loss accumulates over time. 
+Abadi et al.'s introduced moments accountant to track this cumulative loss~\cite{abadi2016deep}. 
+Another approach is R\'enyi differential privacy (RDP) which offers a more convenient way: 
+a mechanism is $(\alpha, \varepsilon)$-RDP
+if the R\'enyi divergence of order $\alpha$ 
+between its output distributions on neighbouring inputs is at most
+$\varepsilon$~\cite{mironov2017renyi}. 
+One advantage of RDP is it composes additively, 
+so the RDP of a sequence of rounds is the sum
+of their RDP at each order~\cite{mironov2017renyi}, 
+The total then can be converted to
+$(\varepsilon, \delta)$-differential privacy at the end.
+
+\section{Distributed Privacy with Discrete Noise}\label{sec:ddp}
+
+\textbf{Central, local and distributed privacy.}
+There are several ways to implement differential privacy in a distributed system. 
+In \emph{central} differential privacy, 
+a trusted server receives the raw updates and adds noise to the result before releasing it. 
+This usually provides good model accuracy, but it requires clients to trust the server.
+In \emph{local} differential privacy, 
+each client adds enough noise to protect its own update before sending it, 
+so no trust is needed towards the server, 
+but achieving local privacy while keeping utility is hard, 
+especially for high-dimensional data~\cite{kairouz2021advances}.
+It often requires more noise and can reduce model accuracy. 
+\emph{Distributed} differential privacy provides an alternative between the two. 
+It is able to recover much of the utility of central privacy without a trusted server~\cite{kairouz2021advances}. 
+In this approach, 
+each client adds a small amount of noise locally, 
+while secure aggregation ensures that the server only sees the combined noisy updates~\cite{kairouz2021distributed}. 
+The guarantee is weaker than local privacy, 
+because only the sum is revealed but not each client's individual noised update~\cite{kairouz2021distributed}, 
+but it is what the server observes that matters.
+
+\textbf{Why discrete noise.} 
+Secure aggregation operates on integer values modulo $q$. 
+Thus updates must be discrete integers
+and the noise must also be represented using a discrete distribution. 
+Using continuous noise is also problematic on its own: 
+finite computers cannot represent continuous random values exactly~\cite{canonne2020discrete}. 
+Kairouz et al.\ built the first end-to-end system 
+that discretises the updates 
+and adds discrete Gaussian noise before secure aggregation. 
+Their work also analyses the effect of quantisation and modular arithmetic on privacy and accuracy~\cite{kairouz2021distributed}.
+
+\textbf{The Skellam mechanism.} 
+The Skellam distribution is obtained from the difference of two independent Poisson random variables~\cite{agarwal2021skellam}. 
+Its key property for distributed privacy is 
+that it is closed under summation: 
+the sum of the clients' Skellam noises is also Skellam, 
+and sampling it only requires a Poisson sampler~\cite{agarwal2021skellam}. 
+Each client's may generate a small amount of Skellam Noise locally, 
+and the aggregated noise provides the privacy 
+and utility that is comparable to central differential privacy~\cite{agarwal2021skellam}. 
+Individual clients do not need to add sufficient noise to protect their updates on their own. 
+Vanguard-FL uses this approach which is discussed further in (Section~\ref{sec:quant-dp}).
+
+\section{Communication Compression}\label{sec:compression}
+Uplink communication is a bottleneck in federated learning, 
+as internet upload speeds are typically much
+slower than download speeds~\cite{konecny2016federated}.
+When the models contain large number of parameters, 
+sending the full update from every client can create large network overhead. 
+One way to reduce this cost is through sparsification, 
+which is to send only part of each update, 
+such as a random subset of $k$ coordinates (Rand-K) 
+or the $k$ largest (Top-K). 
+However, the drawback of discarding coordinates slows down training. 
+Nevertheless, Stich et al.\ proposed a technique called error feedback, 
+showing that sparsified SGD converges at the same rate as uncompressed SGD 
+when the discarded part is kept in memory 
+and added to the next update~\cite{stich2018sparsified}.
+
+Under secure aggregation, 
+sparsification has an extra constraint: 
+all clients must send updates using same coordinate positions 
+so that the pairwise masks cancel. 
+Top-K cannot be used, 
+because each client's largest coordinates differ 
+and would themselves reveal which parameters its data moves. 
+Rand-K with an index set derived from shared randomness
+satisfies the constraint.
+It allows the updates to remain compatible with secure aggregation
+while reducing communication cost, 
+and this is what Vanguard-FL uses (Section~\ref{sec:clip-sparse}).

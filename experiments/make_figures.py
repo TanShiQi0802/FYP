@@ -14,6 +14,8 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 import numpy as np
 
+B0_STYLE = dict(ls="--", mfc="none", mew=1.5, zorder=5)
+B4_STYLE = dict(ls="--", mfc="none", mew=1.5, zorder=5)
 COLOURS = {"B0": "#7a7a7a", "B1": "#8e5bb5", "B2": "#e08a1e", "B3": "#1f6fb4", "B4": "#2a9d55", "B5": "#d1362f"}
 NAMES = {"B0": "B0 plain FedAvg", "B1": "B1 complete graph", "B2": "B2 mean rule", "B3": "B3 Vanguard-FL",
          "B4": "B4 Vanguard-FL + DP", "B5": "B5 local DP"}
@@ -95,11 +97,12 @@ def write_table(tables, name, header, rows, caption):
         w = csv.writer(fh)
         w.writerow(header)
         w.writerows(rows)
+    tex = lambda c: str(c).replace("\\", "\\textbackslash{}").replace("&", "\\&").replace("%", "\\%").replace("_", "\\_").replace("#", "\\#")
     cols = "l" + "r" * (len(header) - 1)
-    lines = ["\\begin{table}[h]", "\\centering", f"\\caption{{{caption}}}", f"\\begin{{tabular}}{{{cols}}}",
-             "\\hline", " & ".join(header) + " \\\\", "\\hline"]
-    lines += [" & ".join(str(c) for c in row) + " \\\\" for row in rows]
-    lines += ["\\hline", "\\end{tabular}", f"\\label{{tab:{name}}}", "\\end{table}"]
+    lines = ["\\begin{table}[h]", "\\centering", f"\\caption{{{tex(caption)}}}", "\\begin{adjustbox}{max width=\\linewidth}", f"\\begin{{tabular}}{{{cols}}}",
+             "\\hline", " & ".join(tex(h) for h in header) + " \\\\", "\\hline"]
+    lines += [" & ".join(tex(c) for c in row) + " \\\\" for row in rows]
+    lines += ["\\hline", "\\end{tabular}", "\\end{adjustbox}", f"\\label{{tab:{name}}}", "\\end{table}"]
     with open(os.path.join(tables, name + ".tex"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
     md = ["**" + caption + "**", "", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
@@ -123,7 +126,7 @@ def sweep(acc, out, tables, md, points, xlabel, fname, title, eps="4"):
         m = np.array([s[0] for s in stats])
         sd = np.array([s[1] for s in stats])
         ax.errorbar(xs, 100 * m, yerr=100 * sd, marker="o", capsize=3, color=COLOURS[b],
-                    label=NAMES[b] + (f" (ε={e})" if e else ""))
+                    label=NAMES[b] + (f" (ε={e})" if e else ""), **(B0_STYLE if b == "B0" else {}))
         for i, s in enumerate(stats):
             rows[i].append(fmt(*s))
     ax.set_xticks(xs, [p[0] for p in points])
@@ -157,7 +160,8 @@ def accuracy_figures(acc, out, tables, md):
     for b in ("B0", "B3"):
         m, sd, n = acc.tail("base", b)
         if not np.isnan(m):
-            ax.axhline(100 * m, color=COLOURS[b], ls="--", lw=1, label=NAMES[b] + " (no DP)")
+            ax.axhline(100 * m, color=COLOURS[b], ls="--" if b == "B0" else "-", lw=1.2,
+                       zorder=5 if b == "B0" else 2, label=NAMES[b] + " (no DP)")
     ax.set_xscale("log", base=2)
     ax.set_xticks([1, 2, 4, 8], ["1", "2", "4", "8"])
     ax.set_ylim(0, 100)
@@ -169,12 +173,12 @@ def accuracy_figures(acc, out, tables, md):
                           "Accuracy against privacy budget (N = 500, 60 rounds)"))
 
     fig, ax = plt.subplots(figsize=(6.2, 4.6))
-    for b, e, ls in [("B0", "", "-"), ("B3", "", "--"), ("B4", "8", "-"), ("B4", "4", "--"), ("B4", "2", ":"),
+    for b, e, ls in [("B0", "", "--"), ("B3", "", "-"), ("B4", "8", "-"), ("B4", "4", "--"), ("B4", "2", ":"),
                      ("B5", "4", "-")]:
         c = acc.curve("base", b, e)
         if c is None:
             continue
-        ax.plot(np.arange(1, len(c) + 1), 100 * c, color=COLOURS[b], ls=ls,
+        ax.plot(np.arange(1, len(c) + 1), 100 * c, color=COLOURS[b], ls=ls, zorder=5 if b == "B0" else 2,
                 label=NAMES[b] + (f" ε={e}" if e else ""))
     ax.set_ylim(0, 100)
     style(ax, "Round", "Test accuracy (%)", "Accuracy over rounds (N = 500, 10% of coordinates sent)")
@@ -256,7 +260,8 @@ def cost_figures(results, out, tables, md):
             for b in ("B0", "B2", "B3", "B4"):
                 xs, ys = series(rows, b, "sparsity", key, scale, n_clients=500.0, dropout=0.1)
                 if xs:
-                    ax.plot([100 * x for x in xs], ys, marker="o", color=COLOURS[b], label=NAMES[b])
+                    ax.plot([100 * x for x in xs], ys, marker="o", color=COLOURS[b], label=NAMES[b],
+                            **(B4_STYLE if b == "B4" else {}))
             style(ax, "Share of coordinates sent (%)", ylab, ylab + " (N = 500, 10% dropout)")
         axes[1].legend(fontsize=8)
         save(fig, out, "fig_cost_vs_sparsity.png")
@@ -287,9 +292,9 @@ def cost_figures(results, out, tables, md):
             for b in ("B0", "B2", "B3", "B4"):
                 xs, ys = series(drows, b, "dim", key, scale)
                 if xs:
-                    ax.plot(xs, ys, marker="o", color=COLOURS[b], label=NAMES[b])
-            ax.set_xscale("log")
-            style(ax, "Model size d (parameters)", ylab, ylab + " (N = 500, 10% dropout)")
+                    ax.plot([x / 1000 for x in xs], ys, marker="o", color=COLOURS[b], label=NAMES[b],
+                            **(B4_STYLE if b == "B4" else {}))
+            style(ax, "Model size d (thousands of parameters)", ylab, ylab + " (N = 500, 10% dropout)")
         axes[0].legend(fontsize=8)
         save(fig, out, "fig_cost_vs_model_size.png")
         trows = []
@@ -314,18 +319,17 @@ def security_figures(results, out, tables, md):
         for ax, n in zip(axes[0], sizes):
             design = ""
             for b in ("B1", "B2", "B3"):
-                for adm, ls in [("True", "-"), ("False", ":")]:
-                    sel = [r for r in rows if r["baseline"] == b and r["admission_check"] == adm
-                           and int(num(r["n_clients"])) == n]
-                    pts = sorted((num(r["actual_dropout"]), num(r["abort_rate"])) for r in sel)
-                    if pts:
-                        design = sel[0]["design_dropout"]
-                        k, t = sel[0]["degree"], sel[0]["threshold"]
-                        ax.plot([100 * x for x, _ in pts], [100 * y for _, y in pts], ls=ls, marker="o", ms=3,
-                                color=COLOURS[b], label=f"{b} (k={k}, t={t})" + ("" if adm == "True" else ", no cohort check"))
+                sel = [r for r in rows if r["baseline"] == b and r["admission_check"] == "True"
+                       and int(num(r["n_clients"])) == n]
+                pts = sorted((num(r["actual_dropout"]), num(r["abort_rate"])) for r in sel)
+                if pts:
+                    design = sel[0]["design_dropout"]
+                    k, t = sel[0]["degree"], sel[0]["threshold"]
+                    ax.plot([100 * x for x, _ in pts], [100 * y for _, y in pts], marker="o", ms=3,
+                            color=COLOURS[b], label=f"{NAMES[b]} (k={k}, t={t})")
             style(ax, "Actual share of users dropped (%)", "Rounds aborted (%)",
                   f"Abort rate, N = {n} (designed for {int(100 * num(design))}% dropout)")
-            below(ax)
+            below(ax, 1)
         save(fig, out, "fig_abort_rate.png")
 
     p = os.path.join(results, "compare_security_params.csv")
@@ -353,7 +357,8 @@ def security_figures(results, out, tables, md):
         fig, ax = plt.subplots(figsize=(5.6, 3.8))
         for b in dict.fromkeys(r["baseline"] for r in rows):
             pts = sorted((int(r["pairs"]), num(r["cosine"])) for r in rows if r["baseline"] == b)
-            ax.plot([x for x, _ in pts], [y for _, y in pts], marker="o", ms=3, color=COLOURS.get(b, "k"), label=NAMES.get(b, b))
+            ax.plot([x for x, _ in pts], [y for _, y in pts], marker="o", ms=4 if b == "B0" else 3,
+                    color=COLOURS.get(b, "k"), label=NAMES.get(b, b), **(B0_STYLE if b == "B0" else {}))
         ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
         style(ax, "Pairs of rounds averaged", "Cosine with the victim's update", "Cross-round differencing attack (N = 50)")
         ax.legend(fontsize=8)

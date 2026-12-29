@@ -1,0 +1,83 @@
+\chapter{Conclusion}\label{ch:conclusion}
+
+Federated learning allows clients to keep their data on their devices. 
+However, the model updates they send can still expose information 
+about the original data. 
+Secure aggregation helps address this issue 
+by hiding individual updates from the server. 
+Nevertheless, it does not completely remove the risks, 
+especially when the server is malicious. 
+For example, a malicious server can still choose
+the communication graph, weaken the secret-sharing parameters, 
+or declare clients dropped to isolate one of them.  
+Further more, repeatedly releasing exact aggregate updates 
+allow sensitive information to be recovered across rounds. 
+This project thus focuses on developing a federated learning protocol 
+in which the server only receives protected and noise-added aggregate updates, 
+even when the server is untrusted.
+
+To address these challenges, Vanguard-FL introduces three main mechanisms. 
+First, the protocol reduces its dependence on the server 
+by allowing the clients to independently verify important decisions.. 
+Each round's sparse Harary graph is derived from a public randomness beacon. 
+Clients also compute the degree and threshold from binomial tail bounds, 
+ensuring that selected parameters meet the security conditions.
+Before a client releases its shares, 
+clients must also confirm that enough participants remain in the cohort 
+and that they have received a consistent, signed roster. 
+Second, differential privacy is incorporated into the masking process. 
+Each client contributes Skellam noise, 
+with noise level selected  
+so that the clients guaranteed to be honest
+can collectively provide the required privacy protection.  
+The privacy expenditure is tracked with R\'enyi differential privacy.
+Third, Vanguard-FL uses a beacon-seeded random subset of coordinates 
+with error feedback reduces the amount of information each client uploads. 
+The protocol is implemented with standard cryptographic primitives 
+and evaluated by 97 automated tests.
+
+The evaluation on MNIST supports three main conclusions.
+\begin{itemize}
+  \item \textbf{Secure aggregation is free in accuracy.} 
+  Without noise, Vanguard-FL matched plain federated
+  averaging to within 0.3 percentage points in every configuration 
+  except one single-seed run, where it was 1.1 points higher.
+  \item \textbf{Distributed differential privacy is useful once the cohort is large, and local differential
+  privacy is not.} 
+  At $\varepsilon = 4$, Vanguard-FL reached 85.5\% accuracy with 500 clients and 88.7\% with
+  1{,}000, the latter within about 1 point of the noise-free protocol. In comparison, local differential privacy performed poorly at same privacy budget, 
+  with accuracy close to random guessing. The situation was also challenging with only 100 clients, where the noise overwhelmed the signal (14.2\%). In addition to improving privacy, the
+  noise also stopped a cross-round differencing attack that recovered a victim's update with cosine
+  similarity 0.87 when no noise was added.
+  \item \textbf{The cost is modest and set by the degree, not the number of clients.} 
+  The communication and computation costs are mainly influenced by the graph degree and dropout tolerance selected during setup.
+  Each client spent about 7--40\,ms per round and uploaded about 2--16\,KB more than in plain federated averaging. 
+  The server took at most 8.5\,s per round with 1{,}000
+  clients and 30\% dropout.
+\end{itemize}
+
+The security evaluation also showed promising results. 
+In the security experiments, 
+Vanguard-FL successfully blocked all four malicious-server attacks tested. 
+However, the sparse-graph baseline which used a weaker threshold rule 
+failed against all four attacks. 
+Under 20\% coalition, this baseline exposed between 12 and 534 clients per round.
+
+Despite these results, Vanguard-FL still has some limitations, 
+as discussed in Chapter~\ref{ch:limits}. 
+For instance, the protocol cannot prevent a server 
+from sending different models to different clients. 
+It also relies on honest roster and the client identities. 
+Furthermore, rounds abort once dropout exceeds the rate the parameters were designed for. 
+The experiments cover one dataset with a relatively small model in a simulated network. 
+
+Overall, this project demonstrates 
+a secure aggregation protocol can protect
+individual updates against a malicious server. 
+By combining client-side verification with distributed differential privacy, 
+Vanguard-FL provides an additional layer of protection against information leakage 
+while maintaining model accuracy when secure aggregation is used without noise.
+The experimental results also suggest that these security improvements 
+can be achived with relatively low overhead, 
+requiring only tens of milliseconds of processing time 
+and a few additional kilobytes of communication per client in each training round.

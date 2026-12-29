@@ -1,0 +1,528 @@
+\chapter{Evaluation}\label{ch:eval}
+
+This chapter evaluates Vanguard-FL, 
+both with and without differential privacy (B4 and B3), 
+and compares its performance against four baselines methods
+(B0, B1, B2 and B5). 
+The evaluation focuses on four aspects: 
+impact of secure aggregation and differential privacy on model accuracy (Sections~\ref{sec:eval-accuracy} and \ref{sec:eval-privacy})
+, the additional computation and communication costs introduced by the protocol (Section~\ref{sec:eval-cost}), 
+and its ability to defend against the attacks it was designed to prevent (Section~\ref{sec:eval-security}).
+
+\section{Experimental Setup}\label{sec:eval-setup}
+
+\textbf{Data and model.} 
+The experiments are conducted using the MNIST dataset of handwritten digits~\cite{lecun1998gradient}, 
+with its standard split of 60{,}000 training and 10{,}000 test images.
+The model is a small CNN with two $5 \times 5$ convolutional layers and one linear layer, 
+with a total of $d = 18{,}378$ parameters. 
+The architecture follows the CNN that McMahan et al.\ use for FedAvg on MNIST, 
+which also has two $5 \times 5$ convolutional layers~\cite{mcmahan2017communication}. 
+However, their model is considerably larger, containing 1{,}663{,}370 parameters. 
+A small model was selected to keep 60-round runs with up to 1{,}000 simulated
+clients within the cluster's 6-hour job limit (Section~\ref{sec:env}).
+
+\textbf{Data split.} 
+The training set was is randomly and evenly distributed among the clients. 
+As a result, 
+every client receives an independent 
+and identically distributed (IID) portion of the data. 
+The implementation also supports non-IID splits, 
+where the label proportions of each client are drawn from a Dirichlet distribution
+$\mathrm{Dir}(\alpha)$. 
+A smaller $\alpha$ gives more skew 
+while $\alpha \to 0$ gives each client mainly data from a 
+single class~\cite{hsu2019measuring}; 
+All experiments reported in this chapter use the IID split.
+
+\textbf{Training parameters.} 
+Unless stated otherwise, 
+each run uses $N = 500$ clients, 60 rounds, one
+local epoch per round, learning rate $0.05$, batch size $32$, 
+a fixed clip bound $C = 1.0$, and 10\%
+of the gradient coordinates sent per round. 
+Since the clipping bound remains constant, 
+the clip indicator is not sent (Section~\ref{sec:quant-dp}). 
+The protocol parameters are set to $\gamma = 0.2$,
+$\varepsilon_r = \varepsilon_p = 10^{-6}$, 
+$L = \max(10, \lceil N/2 \rceil)$ and $\lambda = 0.5$. 
+For experiments involving dropouts, $(k, t)$ are adjusted for the dropout rate being tested. 
+Privacy is reported at $\delta_{\mathrm{DP}} = 10^{-5}$, 
+while B4 and B5 are configured to use the same $\varepsilon$ over 60 rounds.
+
+\textbf{Metric.} 
+Model performance is evaluated using test accuracy averaged over the last 5 rounds.
+This helps reduce the effect of fluctuations between rounds. 
+The main configuration ($N = 500$) was repeated with three seeds 
+and presented as mean $\pm$ standard deviation. 
+Every other configuration was run only once.
+
+\textbf{Round budget.} 
+Figure~\ref{fig:round-budget} shows plain FedAvg (B0) trained for 100 rounds.
+With all coordinates were transmitted, 
+the model achieved 97.6\% accuracy at round 60 and 98.1\% at round 100. 
+However, with only 10\% sent,
+accuracy reached 92.2\% after 60 rounds and continueed to improve gradually, 
+reaching 95.1\% after 100 rounds. 
+Based on these results, 60 rounds were selected for the experiments. 
+Although additional rounds could improve accuracy, 
+most of the performance gain had already been achieved by this point.
+In addition, each run of the main configuration already takes
+about 2 hours (Table~\ref{tab:runtimes}). 
+Using the same number of rounds also ensures fair comparison between all methods.
+
+\textbf{Baselines.} 
+Table~\ref{tab:baselines} lists the six configurations used in the evaluation. 
+B1 and B2 are the secure aggregation designs that Vanguard-FL builds on. 
+B3 and B4 are Vanguard-FL itself, with and without differential privacy. 
+B5 is included to show the effect of differential privacy without secure aggregation.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Baselines.}\label{tab:baselines}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Baseline & Description \\
+\midrule
+B0 & Plain FedAvg~\cite{mcmahan2017communication}: no masking, so the server sees every clipped, sparsified update. \\
+B1 & Bonawitz et al.\ style~\cite{bonawitz2017practical}: complete graph ($k = N - 1$) and a threshold of a majority of neighbours. Clients check the beacon and the cohort but not $t$. \\
+B2 & Sparse graph with $k = O(\log N)$, as in Bell et al.~\cite{bell2020secure}, but with the mean rule $t > \gamma k$ instead of their tail bounds. The server chooses the beacon, and clients check neither the parameters nor the cohort. \\
+B3 & Vanguard-FL without noise: tail-bound $(k, t)$, public beacon, client-side floors and the cohort check. \\
+B4 & Vanguard-FL with distributed differential privacy: B3 plus Skellam noise added inside the mask. \\
+B5 & Local differential privacy: each client adds Gaussian noise to its own clipped update, with no secure aggregation, calibrated to the same $\varepsilon$ as B4. In DP-FedAvg the noise is instead added once to the average update~\cite{mcmahan2018learning}; B4 obtains that central noise level without a trusted server. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_round_budget.png}
+\caption{B0 accuracy over 100 rounds with 10\% and 100\% of coordinates sent; the vertical line marks
+the 60-round budget.}
+\label{fig:round-budget}
+\end{figure}
+
+\section{Accuracy}\label{sec:eval-accuracy}
+
+The accuracy of the different methods was measured against the number of users, 
+the share of gradient coordinates sent 
+and the share of users dropped (Figures~\ref{fig:acc-users} to~\ref{fig:acc-dropout} and
+Tables~\ref{tab:table_accuracy_vs_users} to~\ref{tab:table_accuracy_vs_dropout}).
+
+\textbf{Secure aggregation costs no accuracy.} 
+The results show that secure aggregation has very little effect on model accuracy.
+Across almost all configurations, B3 matches B0 to within 0.3 percentage points. 
+The only exception was the configuration with $N = 100$, 
+where B3 is 1.1 points higher. 
+However, since this experiment was run with a single seed, 
+the difference may simply due to run-to-run variations. 
+This result is expected, 
+because secure aggregation produces same aggregated updates as plain aggregation 
+when no additional noise is introduced, apart from rounding differences. 
+As shown in Figure~\ref{fig:acc-curves}, 
+both methods also follow almost identical training curves.
+
+\textbf{Number of users.} 
+When differential privacy was enabled at $\varepsilon = 4$, 
+B4 reaches only 14.2\% at $N = 100$, 
+but 85.5\% at $N = 500$ and 88.7\% at $N = 1000$, 
+within about 1 point of B3 (89.7\%). 
+The improvement is mainly related to how the noise affects aggregated model updates. 
+The model moves by the \emph{mean} of the updates. 
+Although the noise standard deviation on the sum is $\kappa C \sqrt{N / L_h}$, 
+the noise affecting the average decreases as clients increases.
+Since $N / L_h$ is about $3.3$ at all three sizes, 
+the noise on the mean falls as $1/N$. 
+It is five times smaller at $N = 500$ than at $N = 100$, 
+and ten times smaller at $N = 1000$. 
+The noise multiplier $\kappa = 8.97$ required for $\varepsilon = 4$ 
+is the same at every $N$. 
+These findings suggest that 
+distributed differential privacy is more effective 
+when the cohort is large.
+
+\textbf{Coordinates sent.} 
+Sending more coordinates generally improves model accuracy. 
+For B0 and B3, accuracy increased from 92.8\%
+to 97.5\% as the transmission rate increased. 
+B4 also showed an improvement, with accuracy rising from 85.5\% to 90.0\%. 
+B4 does best at 25\% (90.3\%). 
+Dspite this improvement, B4 stays around 6 to
+7.5 points below B3 across tested configurations.
+
+\textbf{Dropout.} 
+The experiments also tested how cient dropout affects model performance.
+With $(k, t)$ chosen for the dropout rate, 
+10\% and 30\% dropout caused no aborted rounds. 
+The accuracy of B0 and B3 changed by less than 1 point, 
+indicating client dropout had little effect on these methods.
+For B4, accuracy is unchanged at 10\% dropout reaching 85.7\%. 
+However, accuracy decrease by 2 points at 30\% to 83.5\%.
+This reduction occurs becuase   
+the noise is guaranteed by the honest cohort $L_h$ alone, 
+thus it does not decrease when clients drop out. 
+At the same time, the mean is taken over fewer survivors. 
+Consequently, with 30\% dropout the noise
+affecting the mean is about 20\% larger.
+
+\textbf{Local DP.} 
+In comparsion, B5 stays between 7\% and 10\% in every configuration. 
+This is close to expected chance level accuracy of 10\% for ten classes. 
+This implies that applying local differential privacy at the same $\varepsilon$ 
+introduces too much local noise destroys the signal. 
+Thus, the model cannot learn useful patterns from the training data. 
+As a result, its performance is significantly worse than B4, 
+where privacy noise is introduced through ditsributed aggregation (Section~\ref{sec:eval-privacy}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_accuracy_vs_users.png}
+\caption{Accuracy against the number of users. B0 is drawn dashed with hollow markers; it lies on the
+B3 line except at $N = 100$, where the two differ by 1.1 points.}
+\label{fig:acc-users}
+\end{figure}
+\input{tables/table_accuracy_vs_users}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_accuracy_vs_sparsity.png}
+\caption{Accuracy against the share of gradient coordinates sent. B0 (dashed, hollow markers) and B3
+differ by at most 0.1 points, so the two lines coincide.}
+\label{fig:acc-sparsity}
+\end{figure}
+\input{tables/table_accuracy_vs_sparsity}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_accuracy_vs_dropout.png}
+\caption{Accuracy against the share of dropped users, with $(k, t)$ chosen for each dropout rate. B0
+(dashed, hollow markers) and B3 differ by at most 0.3 points, so the two lines coincide.}
+\label{fig:acc-dropout}
+\end{figure}
+\input{tables/table_accuracy_vs_dropout}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/fig_accuracy_curves.png}
+\caption{Accuracy over rounds for the main configuration (one seed). B0 is dashed grey; it meets B3 in
+the final rounds.}
+\label{fig:acc-curves}
+\end{figure}
+
+\section{Privacy--Accuracy Trade-off}\label{sec:eval-privacy}
+
+Figure~\ref{fig:acc-eps} and Table~\ref{tab:table_accuracy_vs_epsilon} 
+show accuracy under privacy budget at $N = 500$. 
+B4 reaches 15.2\%, 62.7\%, 85.5\% and 90.9\% at $\varepsilon$ = 1, 2, 4 and 8, 
+When $\varepsilon = 8$, 
+the accuracy gap between B4 and B3 becomes very small, 
+with B5b performing within only 2 points of B3 (92.9\%)
+B4 reaches 15.2\%, 62.7\%, 85.5\% and 90.9\% at $\varepsilon$ = 1, 2, 4 and 8, 
+On the other hand, 
+B5 stays between 9\% and 15\% at every budget.
+
+The difference comes from how the noise is added in each method.
+Although both B4 and B5 use the same privacy budget, 
+they apply noise differently.
+Both are calibrated to the same $\varepsilon$, 
+and in fact use the same noise multipliers (31.3, 16.7, 8.97 and 4.94). 
+In B5, every client independently adds noise with a standard deviation $\kappa C$. 
+When the updates are averaged across N clients, 
+the resulting noise is reduced to $\kappa C / \sqrt{N}$. 
+In B4, the honest clients together contribute noise of standard deviation
+$\kappa C \sqrt{N / L_h}$ to the sum. 
+After averaging, the noise on the mean becomes $\kappa C / \sqrt{N L_h}$. 
+This means that B5 introduces $\sqrt{L_h} = \sqrt{150} \approx 12$ more noise than B4. 
+Secure aggregation is what makes this possible. 
+Since the server only ever sees the noisy sum 
+and cannot see the individual client updates, 
+so each client needs to add only a small share of the total noise.
+This allows B4 to maintain better model accuracy 
+when still meeting the same privacy budget.
+
+The results also show that B4 does not require all gradient coordinates 
+to be transmitted to reach good accuracy.
+Sending only 10\% or 25\% of coordinates costs B4 little performance. 
+At 25\% B4 achieves 90.3\% accuracy, 
+which is as high as 90.0\% obtained when all corrdinates are transmitted. 
+This agrees with Chen et al., who show that under secure aggregation with
+distributed differential privacy, 
+far fewer than $d$ values per client are enough to reach the best
+achievable accuracy~\cite{chen2022fundamental}.
+
+Finally, all values of $\varepsilon$ are computed by the accountant described in Section~\ref{sec:quant-dp}. 
+Its accuracy is checked against the exact $(\varepsilon, \delta)$ curve of the Gaussian
+mechanism~\cite{balle2018improving} as explained in (Section~\ref{sec:testing}). 
+The final privacy budgets reached at the end of
+training are very close to their target values, 
+with a difference of less than 0.001.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_accuracy_vs_epsilon.png}
+\caption{Accuracy against the privacy budget $\varepsilon$ ($N = 500$, three seeds). The horizontal lines
+show B0 (dashed) and B3 (solid) without DP; they differ by 0.1 points and coincide.}
+\label{fig:acc-eps}
+\end{figure}
+\input{tables/table_accuracy_vs_epsilon}
+
+\section{Computation and Communication Cost}\label{sec:eval-cost}
+
+The computation and communication costs were measured 
+by runing one protocol round per configuration on synthetic updates (Section~\ref{sec:sim}). 
+In every configuration, $(k, t)$ are chosen for the dropout rate being tested,
+As the dropout rate increases, degree grows. 
+With no dropout, $k = 12$--$13$. 
+At 10\% it increases to $46$--$53$ 
+while at 30\%, it reaches $120$--$124$ (Table~\ref{tab:table_cost_users_dropout}). 
+However, at $N = 100$ and 30\% dropout no pair $(k, t)$ could
+satisfy both bounds, so that configuration is infeasible.
+
+\textbf{Time per client.} 
+Figure~\ref{fig:cost-users} shows that the time per client is mainly affected
+degree $k$, not on $N$. 
+For Vanguard-FL it is 7.3--8.2\,ms per client with no dropout. 
+At 10\%, it increases to  16--19\,ms at 10\%, 
+while at 30\% it reached 38--40\,ms at every $N$. 
+This is because each client performs several operations with its neighbours, 
+which consists of key agreement, secret sharing and
+signature checks. 
+This works grows with $k$ only, 
+but it does not directly depend on $N$. 
+In contrast, B1 behaves differently 
+because every client needs to communicate with all other clients.
+Its time per client therefore grows linearly with $N$, 
+from 31\,ms at $N = 100$ to 62\,ms at $N = 200$ and 97\,ms at $N = 300$, 
+because every client is a neighbour of every other. 
+This matches the measurements of Bonawitz et al.~\cite{bonawitz2017practical}, 
+where client time also increases linearly with the number of users.
+Their analysis further shows that computation for each user is quadratic  
+while server's computation is cubic~\cite{bonawitz2017practical}. 
+B1 was measured only up to $N = 300$. 
+B2 is cheaper than B3(9--12\,ms) because its mean-rule degree is lower.
+However, as discussed in Section~\ref{sec:eval-security}, 
+this lower cost comes with security weaknesses.
+
+\textbf{Server time.} 
+The server's time grows linearly with $N$. 
+Without dropout it is 0.19\,s, 0.93\,s and 1.86\,s at $N = 100$, $500$ and $1000$. 
+Client dropout also increases the server's workload. 
+At $N = 1000$, server time increasesto 4.5\,s at 10\% and 8.5\,s at 30\% dropout. 
+This is because the server must rebuild and remove its pairwise masks 
+with each surviving neighbour for every dropped client . 
+Bonawitz et al.\ observe s similar pattern. 
+Their results also show that server time rises with the share of dropped users 
+while client time remains relatively unchanged~\cite{bonawitz2017practical}.
+
+\textbf{Communication.} 
+Each client uploads its masked model update plus the protocol's messages. 
+Most of the messages consists of $k$ encrypted share bundles,  
+ecah mesauring about 104 bytes. 
+With only 10\% of coordinates sent,
+the masked update is 7.2\,KB. 
+Vanguard-FL adds approximately 2\,KB with no dropout, 
+6--7\,KB at 10\% dropout
+and 15--16\,KB at 30\% dropout. 
+The increase is mainly caused by higher degree $k$, 
+which requires clients to exchange more encrypted share bundles.. 
+The upload of B0 falls with dropout 
+because the figures are averaged over all $N$ clients 
+inlcuding those that drop out and do not send any updates.
+
+\textbf{Dropout.} 
+Figure~\ref{fig:cost-dropout} isolates the effect of dropout at $N = 1000$. 
+B3's time per client, 
+server time and upload size all rise with dropout. 
+This is mainly because its degree must rises from 13 to 124 to
+maintain the required level of robustness. 
+B2's degree barely changes in its degree (28 to 34), 
+so its cost stays almost flat across different dropout rates.
+Its upload decreases with dropout like B0's.
+
+\textbf{Model size.} 
+Figure~\ref{fig:cost-dim} varies the model size with all coordinates sent. 
+The upload grows linearly with $d$, 
+since each coordinates requires four bytes to transmit. 
+However, the additional communication overhead introduced by the protocol
+stays constant at about 7.1\,KB compared with B0. 
+The time per client also increases linearly with model size, 
+from 15.0\,ms at $d = 5{,}000$ to 30.8\,ms at $d = 100{,}000$. 
+This is in addition to a fixed cost of about 14\,ms for the key exchange. 
+B4 takes slightly longer reaching 40.8\,ms 
+because it also samples noise for every coordinate 
+as part of the differential privacy mechanism.
+
+\textbf{Coordinates sent.} 
+Figure~\ref{fig:cost-sparsity} varies the share of coordinates sent. 
+As expected, the upload grows linearly, with a constant protocol overhead. 
+However, the time per client shows does not show clear relationship 
+with percentage of coordinates sent.
+For B3, the results are 17.7, 21.9 and 17.0\,ms at 10\%, 25\% and 100\%. 
+Since each resilt was obtained from only a single measured round, 
+the difference is most likely measurement variation 
+rather than actual increase in computation cost .
+B2 shows similar rise at 25\%, 
+Overall, these results suggest that 
+the client's cost is dominated by work that depends on $k$, 
+not on the number of coordinates.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_cost_vs_users.png}
+\caption{Time per client, server time and upload per client against the number of users (10\% of
+coordinates sent). Line style shows the dropout rate. B3 at 30\% dropout is infeasible at $N = 100$
+and was measured at $N = 500$ and $1000$; B1 was measured up to $N = 300$.}
+\label{fig:cost-users}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_cost_vs_dropout.png}
+\caption{Cost against the share of dropped users ($N = 1000$, 10\% of coordinates sent).}
+\label{fig:cost-dropout}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_cost_vs_model_size.png}
+\caption{Cost against the model size $d$ ($N = 500$, 10\% dropout, all coordinates sent). B4 is
+dashed; its upload equals B3's.}
+\label{fig:cost-dim}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_cost_vs_sparsity.png}
+\caption{Cost against the share of coordinates sent ($N = 500$, 10\% dropout). B4 is dashed; its upload
+equals B3's.}
+\label{fig:cost-sparsity}
+\end{figure}
+\input{tables/table_cost_users_dropout}
+\input{tables/table_cost_model_size}
+
+\section{Security Evaluation}\label{sec:eval-security}
+
+\textbf{Exposure under each parameter rule.} T
+able~\ref{tab:table_exposure} compares the security of each baseline
+by measuring the probability that a 20\% coalition of corrupt clients 
+holds at least $t$ shares of a given client.
+If they obtain enough shares,  
+they can unmask that client's update without the server's help. 
+
+The result shows that B2 has much higher exposure risk. 
+Under B2's mean rule this probability ranges from 0.38 to 0.55.
+This means that on average 12 to 534 clients per round are exposed, depending on $N$.
+In contrast, Vanguard-FL keeps this probability extremely low 
+through its tail bounds. 
+It is at most $2.1 \times 10^{-8}$ per client, 
+with the expected number of
+exposed clients is below $10^{-6}$ in every configuration. 
+B1 is also provides good protection, 
+because its threshold is half of all clients. 
+However, this requires every client to connect with all other clients, 
+paying for this with the complete graph's cost.
+
+\textbf{Malicious-server attacks.} 
+Table~\ref{tab:table_attacks} presents the results of four attacks 
+by a malicious server that were run against every baseline
+with $N = 24$ (Table~\ref{tab:table_attacks}). 
+The attacks include:
+declaring every client but one dropped to isolate a target client,
+manipulating the beacon to obtain for a favourable graph, 
+setting an unusually low threshold of $t = 2$, 
+and announcing a minimum cohort of $L = 1$. 
+All four succeed against B2.
+In fact, the isolation attack allowed the server 
+to recover the victim's update exactly. 
+B1 manages to block three of them but failed to detect the low threshold attack. 
+This is because its clients do not verify the announced value of $t$.
+On the other hand, 
+B3 and B4 block all four attacks. 
+This is because clients perform their own checks on the protocol parameters 
+instead of simply trusting the server, 
+thus they reject any attack that violates the protocol. 
+For B0 and B5 that have no masking, 
+these attacks are not applicable 
+becuase the individual updates are not hidden. 
+The server can already access each client's update, 
+so no additional information needs to be recovered through these attacks.
+
+\textbf{Abort rate.} 
+Figure~\ref{fig:abort} examines how often rounds abort
+when more users drop out than
+the parameters were designed for (10\%) during parameter selection. 
+For B3, the abort rate remains very low, 
+at most 0.1\% of rounds when dropout reaches 15\%. 
+At 20\%, it increases to maximum of 2\%. 
+However, the abort rate rises steeply beyond this point.
+At 25\% dropout, 
+the abort rate reaches 6\% ($N = 100$) and 24\% ($N = 500$). 
+When dropout increases to 30\%, these values rises to 27\% and 80\% respectively. 
+At dropout rates above 35\% for $N = 500$ and 40\% $N = 100$, 
+almost all rounds are aborted. 
+The rise is steeper for larger $N$
+mainly due to greater number of client neighbourhoods 
+that may lose too many members when dropout increases. 
+B1 and B2 are more tolerant of dropout. 
+They abort only at 40--50\% dropout. 
+However, this comes with certain limitations. 
+B2 can tolerate dropout partly 
+because its threshold is low enough to expose clients, 
+which makes individual clients more vulnerable to exposure.
+B1 achieves better dropout tolerance 
+by connecting each client to every other client, 
+but this increases the overall communication and computation costs.
+
+This results suggest that the design dropout for
+Vanguard-FL should be set with a margin above the expected dropout 
+to reduce the likelihood of aborted rounds during actual training.
+
+The cohort check does not add aborts within the tested range. 
+The curves with and without it are identical, 
+so only one line per baseline is shown. 
+With $L = \lceil N/2 \rceil$ and $\lambda = 0.5$, 
+the check rejects a round only when more than half the users drop out. 
+At the point, the threshold condition for both B1 and B3 has already failed. 
+B2 has no cohort check. 
+Therefore, the admission control provides additional protection against the
+isolation attack without making the protocol less robust.
+
+\textbf{Cross-round differencing.} 
+Although secure aggregation protects each round on its own, 
+it does not completely prevent information leakage across multiple rounds.
+When client participation changes, 
+a malicious server may compare the differences between aggregates over several rounds 
+which can be used to estimate an individual client's update ~\cite{so2023securing}. 
+Figure~\ref{fig:differencing} demonstrates such an attack with $N = 50$.
+The server compares rounds with and without a victim. 
+It then averages the differences across several pairs of rounds 
+to estimate the victim's update. 
+For B3, the estimate's cosine similarity 
+with the actual victim's update increases from 0.39 after one
+pair of rounds to 0.87 after 20 pairs. 
+B0 produces exactly the same results. 
+This shows that secure aggregation alone
+cannot stop cross-differencing attack. 
+It reveals the same sums as plain aggregation. 
+
+However, the results are different when differential privacy is included. 
+With noise multiplier of 1, which reaches $\varepsilon \approx 50$ after 20 pairs of rounds, 
+the cosine similarity stays below 0.07 for B4 and
+below 0.24 for B5. 
+
+This indicates that even a weak differential privacy guarantee defeats the attack here.
+Overall, the results highlight the importance of incorporating differential privacy
+into secure aggregation to provide stronger protection against multi-round attacks.
+
+\input{tables/table_exposure}
+\input{tables/table_attacks}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_abort_rate.png}
+\caption{Share of aborted rounds against the actual share of users dropped, for parameters designed for
+10\% dropout (2{,}000 simulated rounds per point). The curves with and without the cohort check are
+identical, so one line per baseline is shown.}
+\label{fig:abort}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/fig_differencing.png}
+\caption{Cross-round differencing attack ($N = 50$): cosine similarity between the attacker's estimate
+and the victim's update. B0 (dashed, hollow markers) coincides with B3.}
+\label{fig:differencing}
+\end{figure}
