@@ -1,0 +1,383 @@
+\chapter{Implementation}\label{ch:impl}
+
+Vanguard-FL is implemented in Python,
+in about 5{,}000 lines of code, 
+including the test suites. 
+The implementation covers the complete protocol described in Chapter~\ref{ch:design}, 
+the baselines methods used for comparison, 
+and the experiment scripts that produce the results in Chapter~\ref{ch:eval}.
+The source code is available on GitHub at \url{https://github.com/TanShiQi0802/FYP}.
+
+\section{Code Structure}\label{sec:code}
+
+The project is organised into one library package, 
+\texttt{vanguard\_fl}, together with four supporting folders.
+Figure~\ref{fig:code-deps} shows how their relationships and dependencies. 
+The protocol and cryptography code depend only on NumPy and the Python \texttt{cryptography} library,  
+while PyTorch is needed exclusively for model training. 
+This separation allows the protocol to be tested and benchmarked without a GPU.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.2cm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\small, inner sep=4pt, minimum height=9mm},
+  lib/.style={draw, dashed, rounded corners=2pt, align=center, font=\small\itshape, inner sep=3pt, text=black!70},
+  dep/.style={-{Stealth[length=2mm]}, thick},
+  uses/.style={-{Stealth[length=2mm]}, dashed, black!60}]
+\node[box] (exp)    at (-2.6, 0)    {\texttt{experiments/}\\experiment scripts, figures};
+\node[box] (tests)  at ( 3.6, 0)    {\texttt{tests/}\\97 tests};
+\node[box] (cmp)    at (-2.6,-1.8)  {\texttt{comparison/}\\baselines B0--B5};
+\node[box] (ml)     at (-4.9,-3.6)  {\texttt{vanguard\_fl/ml}\\CNN, MNIST, training loop};
+\node[box] (proto)  at ( 1.2,-3.6)  {\texttt{vanguard\_fl/protocol}\\client, server, one round};
+\node[box] (crypto) at (-2.7,-5.4)  {\texttt{vanguard\_fl/crypto}\\keys, PRG, field, Shamir};
+\node[box] (priv)   at ( 1.1,-5.4)  {\texttt{privacy.py}\\noise, accountant};
+\node[box] (conf)   at ( 4.7,-5.4)  {\texttt{config.py}\\parameters, $(k,t)$};
+\node[lib] (torch)  at (-5.4,-7.0)  {PyTorch, torchvision};
+\node[lib] (cry)    at (-2.7,-7.0)  {\texttt{cryptography}};
+\draw[dep] (exp) -- (cmp);
+\draw[dep] (exp.west) to[bend right=25] (ml.north);
+\draw[dep] (cmp) -- (ml);
+\draw[dep] (cmp) -- (proto);
+\draw[dep] (ml) -- (proto);
+\draw[dep] (ml.south) -- ++(0,-0.5) -| (priv.north);
+\draw[dep] (proto) -- (crypto);
+\draw[dep] (proto) -- (priv);
+\draw[dep] (proto) -- (conf);
+\draw[dep] (tests) -- (cmp);
+\draw[dep] (tests) -- (proto);
+\draw[uses] (torch |- ml.south) -- (torch);
+\draw[uses] (crypto) -- (cry);
+\end{tikzpicture}
+\caption{Dependencies between the packages. Solid arrows point from a package to the packages it
+imports; dashed arrows show the external libraries. Every package also uses NumPy.}
+\label{fig:code-deps}
+\end{figure}
+
+\textbf{\texttt{vanguard\_fl/crypto/}.} 
+This folder contains cryptographic building blocks used throughout the protocol.
+\texttt{field.py} implements arithmetic in over the finite field $\mathbb{F}_P$ with $P = 2^{256} - 189$.  
+It also provides inversion and byte conversion that rejects any value that would wrap around. 
+\texttt{shamir.py} implements Shamir sharing and reconstruction, 
+with a cache of Lagrange coefficients to avoid repeated calculations. 
+\texttt{keys.py} generates the three keypairs of each client 
+as weel as key agreement, signing, verification and share encryption. 
+\texttt{prg.py} implements key derivation and the pseudorandom generator
+(Section~\ref{sec:impl-crypto}).
+
+\textbf{\texttt{vanguard\_fl/protocol/}.} 
+The protocol of Figure~\ref{fig:protocol} is implemented in this folder.
+\texttt{client.py} and \texttt{server.py} handles the client 
+and server sides operations across the four message rounds. 
+They also includes every check a client peforms before proceeding with protocol actions. 
+\texttt{round.py} coordinates a complete round between a server 
+and its clients while recording the execution time and communication bytes of each party. 
+\texttt{messages.py} defines the messages and their corresponding byte size. 
+\texttt{beacon.py} implements the external and commit--reveal beacons, 
+while \texttt{topology.py} constructs the beacon-seeded Harary graph.
+\texttt{quantize.py} implements clipping, 
+the three clip strategies and the quantiser with conditional randomised rounding. 
+Finally \texttt{sparsify.py} handles Rand-K coordinates selection.
+
+\textbf{\texttt{vanguard\_fl/privacy.py}.} 
+It groups all components related to differential privacy. 
+These includes the Skellam noise sampler, 
+the R\'enyi DP bounds for both the Skellam and Gaussian mechanisms, 
+and the conversion of RDP gurantees into $(\varepsilon, \delta_{\mathrm{DP}})$, 
+The module also determines the noise cohort $L_h$, 
+the calibration of $\kappa$ by bisection, 
+and a privacy accountant that accumulates the RDP costs across completed rounds.
+
+\textbf{\texttt{vanguard\_fl/config.py}.} 
+The protocol configuration and its default parameters, including the
+minimum cohort $L = \max(10, \lceil N/2 \rceil)$, the survival fraction $\lambda = 0.5$ and
+$\gamma = 0.2$ are defined in this moduke. 
+It also contains the tail-bound search used to determine $(k, t)$ 
+and the floors $k_{\min}$ and
+$t_{\min}$ that clients verify before participating (Section~\ref{sec:setup}).
+
+\textbf{\texttt{vanguard\_fl/ml/}.} 
+This module contains the dederated training components. 
+\texttt{models.py} defines the CNN used in the experiments, 
+with two convolutional layers and one linear layer with total of $d = 18{,}378$ parameters.
+\texttt{data.py} loads MNIST~\cite{lecun1998gradient} 
+and splits the data among clients. 
+Both IID and non-IID distributions are supported,  
+with latter generated using a Dirichlet distribution over the labels. 
+\texttt{federated.py} manages local model training,
+calls the secure aggregation protocol, applies error feedback 
+and updates the global model and the privacy accountant.
+
+\textbf{\texttt{comparison/}.} 
+This mmodules contains the baseline implementation B0--B5 evaluated in Chapter~\ref{ch:eval}. 
+\texttt{baselines.py} defines each baseline 
+and its corresponding $(k, t)$ rule. 
+Infeasible configurations are rejected rather than weakening the security requirements. 
+\texttt{harness.py} prepares the protocol for a given baseline, 
+while \texttt{plain.py} runs rounds without secure aggregation for B0 and the local differential privacy baseline B5. 
+The \texttt{engine.py} and
+\texttt{trainer.py} modules provide the training and exceution logic shared across baselines. 
+Local DP is handled by \texttt{dp.py}, 
+whereas \texttt{security.py} contains the abort-rate simulation and the attack implementations.
+
+\textbf{\texttt{experiments/}.}
+This module contains the scripts used to conduct experiments listed in Table~\ref{tab:scripts}. 
+Each script writes its results as CSV files to \texttt{experiments/results/}, 
+along with a JSON file recording the arguments used during execution. 
+This makes it possible to reprocude individual experiment runs using same configurations. 
+\texttt{make\_figures.py} then process these results to generate all
+figures and tables in Chapter~\ref{ch:eval}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Experiment scripts.}\label{tab:scripts}
+\begin{tabular}{@{}p{0.27\linewidth}p{0.67\linewidth}@{}}
+\toprule
+Script & Purpose \\
+\midrule
+\texttt{compare\_accuracy.py} & Trains a CNN on MNIST under the chosen baselines and privacy budgets; writes per-round and summary results. \\
+\texttt{compare\_cost.py} & Runs protocol rounds on synthetic updates and records time per client, server time and bytes for a grid of $N$, dropout, sparsity and model size. \\
+\texttt{compare\_security.py} & Measures the abort rate over 2{,}000 simulated rounds, runs the attacks, and computes the parameter table. \\
+\texttt{clip\_convergence.py} & Compares the fixed, decay and quantile clip strategies. \\
+\texttt{protocol\_benchmark.py} & Times a single round of the full protocol. \\
+\texttt{train\_mnist.py} & Trains one Vanguard-FL configuration end to end. \\
+\texttt{make\_figures.py} & Produces the figures and tables of Chapter~\ref{ch:eval} from the CSV results. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{\texttt{tests/}.} 
+This folder contains the automated test suite, 
+which is discussed further in Section~\ref{sec:testing}.
+
+\textbf{\texttt{cluster/}.}
+This directory stores the SLURM job scripts used to submit experiments to the computing cluster (Section~\ref{sec:env}). 
+
+\textbf{\texttt{docs/}.} 
+This module provides detailed methodology of the protocol, on which Chapter~\ref{ch:design} is based.
+It also contains the final report for this project.
+
+\section{Cryptographic Primitives}\label{sec:impl-crypto}
+
+Vanguard-FL relies on standard cryptographic primitives provided by Python \texttt{cryptography} library (version 41 or later),
+which uses OpenSSL internally. 
+These primitives are not implemented from scratch. 
+Their respective roles are summarised in Table~\ref{tab:primitives}. 
+Secret randomness, such as keys, seeds and nonces, is drawn from the operating
+system through Python's \texttt{secrets} module.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cryptographic primitives and their use in Vanguard-FL.}\label{tab:primitives}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.34\linewidth}p{0.43\linewidth}@{}}
+\toprule
+Primitive & Parameters & Used for \\
+\midrule
+X25519 & 32-byte keys, 32-byte shared secret & pairwise mask seeds; share-encryption keys \\
+Ed25519 & 32-byte public keys, 64-byte signatures & adverts, setup, payloads, rosters and share releases \\
+AES-256-GCM & 12-byte random nonce, 16-byte tag & sealing Shamir shares in transit \\
+HKDF-SHA256 & no salt, 32-byte output, one label per purpose & every key derivation \\
+AES-256-CTR & key from HKDF, zero IV & the PRG: masks, graph shuffle, Rand-K indices \\
+SHA-256 & 32-byte digest & beacon, topology seed, model hash, signed digests \\
+Shamir sharing & over $\mathbb{F}_P$, $P = 2^{256} - 189$ & self-mask seeds $b_u$ and mask keys $sk_u$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key agreement.} 
+X25519 is used for Diffie--Hellman key agreement~\cite{diffie1976new} based on Curve25519~\cite{bernstein2006curve25519}.
+It allows two clients derive the same shared secret from their own
+private key and the other's public key. 
+This operation can be performed even when the server has access to the communication channel. 
+It uses 32-byte keys and procudes a 32-byte shared secret. 
+Its efficient implementation and constant time operation helps in reducing the risk of timing side channels~\cite{bernstein2006curve25519}. 
+The shared secret is never used directly. 
+Instead, it is passed through HKDF before being used for subsequent cryptographic operations.
+
+\textbf{Signatures.} 
+Ed25519 is used to authenticate protocol messgaes and verify their intergity.
+Ed25519 has 32-byte public keys and 64-byte signatures.~\cite{bernstein2012highspeed}. 
+Its relatively fast verification~\cite{bernstein2012highspeed} matters in Vanguard-FL 
+because each client verifies the signatures it received from its $k$ neighbours every round. 
+The server also verifies one signature per payload.
+
+\textbf{Key derivation.} 
+HKDF derives independent keys from a Diffie--Hellman secret in two steps,
+namely extract and then expand. 
+Each derivation uses a separate context label based on its intended purpose~\cite{krawczyk2010hkdf}. 
+which is described in Section~\ref{sec:masking}.
+This ensures that keys used for different operations
+such as the share-encryption key 
+and the pairwise mask seed are independent
+even when derived from the same shared secret.
+
+\textbf{Pseudorandom Number Generator and masks.} 
+The PRG derives an AES-256 key from the seed with HKDF. 
+AES is then operated in counter mode over zeros 
+to produce the required pseudorandom stream. 
+A fixed zero Initialisation vector is safe here 
+because every derived key is assigned to a single stream and never reused. 
+The resulting keystream is read as little-endian 32-bit integers. 
+Thus, mask arithmetic modulo $q = 2^{32}$ is plain NumPy \texttt{uint32} addition, 
+which provides the required wraparound behaviour.
+
+\textbf{Shamir secret sharing.} 
+Unlike other cryptographic primitives used in Vanguard-FL, 
+Shamir sharing is not provided by the selected library. 
+Thus it is implemented directly over $\mathbb{F}_P$. 
+A secret is the constant term of a random polynomial of degree $t - 1$.
+Each share is obtained by evaluating the polynomial at the corresponding shareholder's index. 
+The secret is then reconstructed by polynomial interpolation~\cite{shamir1979share}. 
+Any $t$ shares are sufficient to recover the secret, 
+while $t - 1$ or less shares reveal no information about it~\cite{shamir1979share}. 
+Seeds are generated below $P$ by rejection sampling. 
+This ensures that every 32-byte seed represents exactly one valid field element. 
+Since the Lagrange coefficients depend
+only on the set of shareholders contributing shares, 
+they are cached and reused across secrets and rounds.
+
+\section{Simulation and Measurement}\label{sec:sim}
+
+\textbf{Simulated network.} 
+The network is modelled within a single process,  
+where the server and clients are Python objects. 
+Instead of communicating via an actual network, 
+messages are exchanged through function calls.
+This allows the computational and communication costs of the protocol 
+to be measured separately from network latency, 
+which varies on different deployment environment.
+
+\textbf{Communication.} 
+Communication overhead is calculated based on message sizes 
+exchanged during each protocol round. 
+Each message type computes its size in bytes from its fields. 
+For example, 32 bytes per public key, 64 bytes per signature 
+and 4 bytes per masked coordinate. 
+The total number of bytes sent and received 
+are reported per client and for the server.
+
+\textbf{Computation.} 
+Computation is measured with a high-resolution timer 
+around the operations performed by both clietns and the server. 
+Client execution time are summarised using mean and maximum values across all clients, 
+while the server's execution time is recorded separately.
+This distinction is because 
+in an actual deployment, 
+the clients run in parallel on their own devices, 
+so a client waits only for its own operations and the server's 
+rather than the combined execution time of every client.
+
+\textbf{Dropout and beacon.} 
+Dropout is simulated by removing a random set of clients each round,
+Two dropout scenarios are considered: 
+early dropout, where cluents leave before they upload their updates, 
+and late dropout where they left after they upload 
+but before they release shares. 
+In the experiments the external beacon is replaced by 
+a public pseudorandom function of the
+round number. 
+This provides a responsible substitue for drand 
+while maintaining the role  of a beacon in the protocol. 
+
+\textbf{Synthetic updates for cost.} 
+Instead of performing model training,
+the cost experiments run the protocol on random updates of the
+target dimension, 
+sampled from $\mathcal{N}(0, 0.02^2)$.
+This reduces time needed to run the experiments, 
+because the protocol cost does not depend on the actual values of the update.
+It also makes it possible to evaluate larger model dimensions than those used by CNN 
+without additional overhead of training.
+
+\section{Testing}\label{sec:testing}
+
+The implementation is supported by 97 automated tests, 
+which are organised into different areas as summarised in Table~\ref{tab:tests}. 
+They are executed using a lightweight runner (\texttt{tests/run\_tests.py}) 
+that needs neither pytest nor PyTorch.
+Thus, the suite can run
+on any machine with NumPy and \texttt{cryptography} installed. 
+All 97 tests pass sucessfully.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Test suite by area.}\label{tab:tests}
+\begin{tabular}{@{}p{0.15\linewidth}r p{0.70\linewidth}@{}}
+\toprule
+Area & Tests & What is checked \\
+\midrule
+Field & 5 & $P$ is the largest prime below $2^{256}$; inversion; byte conversion rejects values that would wrap \\
+PRG & 5 & determinism; different labels and seeds give independent streams; output looks uniform \\
+Shamir & 5 & any $t$ shares recover the secret; $t - 1$ shares reveal nothing; the Lagrange cache gives the same result \\
+Topology & 7 & the graph is $k$-regular and symmetric; it changes with the beacon and roster; a client cannot choose its position \\
+Configuration & 7 & chosen $(k, t)$ satisfy both tail bounds; infeasible settings are rejected; client floors match the search \\
+Compression & 9 & quantisation round-trips; clipping; clip strategies; Rand-K is deterministic and uniform \\
+Protocol & 20 & the aggregate equals the plaintext sum with and without dropout; the round aborts rather than leaking a partial sum; forged, missing, tampered or unsigned messages are rejected; an equivocating server is caught; masks differ between rounds \\
+Attacks & 7 & the isolation attack fails; clients refuse lowered thresholds and cohorts; the server cannot choose the beacon or the sparsity seed \\
+DP & 15 & the Skellam sampler; the accountant against the exact Gaussian curve; calibration; unbiased and bounded rounding; no wrap-around; the noise cohort \\
+Baselines & 17 & each baseline uses its intended $(k, t)$; noise levels and $\varepsilon$ match; attacks succeed against B2 and fail against B3 and B4; the abort simulation agrees with the real protocol \\
+\midrule
+Total & 97 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two of these tests are worth singling out. 
+The first concerns the correctness of the privacy accountant. 
+Its results are compared against the exact
+$(\varepsilon, \delta)$ curve of the Gaussian mechanism~\cite{balle2018improving}. 
+To pass this test, 
+the accountant's $\varepsilon$ must never be below the exact value (soundness) 
+and remain sufficiently close to it (tightness).
+
+The second aspect focusses on the reliability of the abort-rate simulation used in Chapter~\ref{ch:eval}.
+The simulated results are compared against those in real protocol implementation. 
+This check helps ensure the abort rates measured with 2{,}000 simulated rounds 
+accurately reflect the behaviour of the implemented protocol.
+
+\section{Computing Environment}\label{sec:env}
+
+The development and testing were carried out on a personal laptop. 
+The experiments however were conducted on the NTU CCDS TC1 GPU cluster, 
+with jobs submitted through SLURM using the scripts in \texttt{cluster/}. 
+For accuracy experiments, each job used one NVIDIA Tesla V100 GPU, 4 CPU cores and 16\,GB of memory,
+The experiments were run with PyTorch 2.7 in a Conda environment. 
+In contrast, cost and security experiments did not need GPU and ran on CPU only. 
+Each job was limited to 6 hours, 
+and the cluster allowed no more than two jobs to run at the same time. 
+Due to these restrictions,  
+the experiments were split into separate jobs, 
+with each configuration submitted individually.
+
+Table~\ref{tab:runtimes} presents the run times of the accuracy experiments. 
+In every round, all $N$ clients train locally sequentially on the same GPU. 
+The secure aggregation process is also simulated in the same Python process, 
+involving all clients. 
+
+For the main configuration with $N = 500$, 
+local training takes about 10\,s per round, 
+and secure aggregation rewquires an additional 5\,s per round 
+with no dropout, increasing to about 23\,s with 30\% dropout. 
+This simulated aggregation time is the combined execution time over all clients. 
+They do not indicate how long an individual client would wait in real deployment, 
+where client operations would run in parallel
+Section~\ref{sec:eval-cost} reports the per-client execution time.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Run times of the accuracy experiments on TC1 (60 rounds each).}\label{tab:runtimes}
+\begin{tabular}{@{}p{0.46\linewidth}p{0.3\linewidth}r@{}}
+\toprule
+Experiment & Configurations & Time \\
+\midrule
+Main configuration, $N = 500$ (per seed, 3 seeds) & B0, B3, B4 and B5 at four $\varepsilon$ & 2.1\,h \\
+Number of users, $N = 100$ / $1000$ & B0, B3, B4, B5 & 0.7\,h / 1.1\,h \\
+Coordinates sent, 25\% / 100\% & B0, B3, B4, B5 & 0.9\,h / 0.8\,h \\
+Dropout, 10\% / 30\% & B0, B3, B4, B5 & 1.0\,h / 1.3\,h \\
+Round budget (100 rounds) & B0 at 10\% and 100\% sent & 0.3\,h each \\
+\bottomrule
+\end{tabular}
+\end{table}

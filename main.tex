@@ -1,0 +1,83 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage[section]{placeins}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{newunicodechar}
+\usepackage[most]{tcolorbox}
+\usetikzlibrary{arrows.meta}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[normalem]{ulem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{tabularx}
+
+\newunicodechar{ε}{\ensuremath{\varepsilon}}
+\newunicodechar{δ}{\ensuremath{\delta}}
+\newunicodechar{γ}{\ensuremath{\gamma}}
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{×}{\ensuremath{\times}}
+
+% Set \showguidetrue to see the red "Write here" boxes, \showguidefalse to hide them.
+\newif\ifshowguide
+\showguidetrue
+\newcommand{\writehere}[1]{\ifshowguide\begin{tcolorbox}[breakable,colback=red!3,colframe=red!70!black,title=Write here,fonttitle=\bfseries\small,fontupper=\small]#1\end{tcolorbox}\fi}
+
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+{\large Nanyang Technological University\par}
+{\large College of Computing and Data Science\par}
+\vspace{3cm}
+{\LARGE\bfseries Privacy-preserving Federated Learning with Secure Multi-party Computation\par}
+\vspace{1cm}
+{\large Vanguard-FL: Robust Secure Aggregation with Distributed Differential Privacy\par}
+\vspace{2.5cm}
+{\large Tan Shi Qi\par}
+\vspace{0.5cm}
+{\large Project No.\ CCDS26-0037\par}
+\vspace{0.5cm}
+{\large Supervisor: Assoc.\ Prof.\ Zhang Tianwei\par}
+\vfill
+{\large A Final Year Project report presented to Nanyang Technological University\\ in partial fulfilment of the requirements for the degree of Bachelor of Computing (Honours) in Computer Science\par}
+\vspace{1cm}
+{\large 2026/2027\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\input{chapters/abstract}
+\input{chapters/acknowledgements}
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_related}
+\input{chapters/04_design}
+\input{chapters/05_implementation}
+\input{chapters/06_evaluation}
+\input{chapters/07_limitations}
+\input{chapters/08_conclusion}
+
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\end{document}

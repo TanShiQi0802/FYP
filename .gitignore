@@ -11,3 +11,14 @@ venv/
 output_*.out
 error_*.err
 *.tar.gz
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz

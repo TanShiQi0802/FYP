@@ -1,0 +1,217 @@
+\chapter{Related Work}\label{ch:related}
+
+This chapter reviews related work on improving sclability of secure aggregation, 
+protecting it across multiple rounds and against malicious servers, 
+defending against malicious clients, 
+integrating it with differential privacy, 
+and on public randomness. 
+Table~\ref{tab:rw-summary} at the end of the chapter compares 
+and summarises these approaches and Vanguard-FL.
+
+\section{Scaling Secure Aggregation}\label{sec:rw-scaling}
+The protocol proposed by Bonawitz et al.\ requires each client to perform computation 
+and communication linear in the number of parties~\cite{bell2020secure}. 
+Its computation cost is quadratic for each user and cubic for the server~\cite{bonawitz2017practical}. 
+Several studies have explored ways to reduce this cost.
+
+\textbf{Sparse graphs.} 
+Bell et al.\ present the first secure aggregation constructions with polylogarithmic
+communication and computation cost per client. 
+Their protocols support both semi-honest and semi-malicious security, 
+where the adversary controls the server and a $\gamma$-fraction of the clients. 
+They also remain correct when up to a $\delta$-fraction of clients drop out~\cite{bell2020secure}. 
+The protocol limits each client's masking operation to only $k = O(\log n)$ neighbours~\cite{bell2020secure}. 
+ACORN builds on this approach and improves the efficiency of Bell et al.'s protocol both theoretically
+and in practical implementations. Their work reported client-side computation which is 2--8 times faster in practical settings~\cite{bell2023acorn}.
+Vanguard-FL follows the similar way by using the same sparse Harary graph and the same idea of choosing $k$ and $t$ from tail bounds.
+
+\textbf{Coding-based designs.} 
+Other studies focus on reducing communication and computation through coding techniques.
+For instance, Turbo-Aggregate reduces the aggregation overhead from $O(N^2)$ to
+$O(N \log N)$ with a multi-group circular strategy.
+It can tolerates up to 50\% of users dropping out~\cite{so2021turbo}. 
+FastSecAgg uses a multi-secret sharing scheme based on the Fast Fourier
+Transform to support efficient aggregation in the presence of client dropouts~\cite{kadhe2020fastsecagg}. 
+LightSecAgg takes a different approach by changing how dropouts are handled: 
+instead of reconstructing the random seeds of each dropped user, 
+the server reconstructs the aggregate mask of the active users in a single operation~\cite{so2022lightsecagg}. 
+Although both Turbo-Aggregate and LightSecAgg improve aggregation efficiency,
+both assume an honest but curious server and client~\cite{so2021turbo,so2022lightsecagg}. 
+In contrast, Vanguard-FL considers a malicious server. 
+One drawback is its server time increases with the number of dropouts 
+as it rebuilds the masks of each dropped client (Section~\ref{sec:eval-cost}), 
+LightSecAgg's approach could potentially avoid this additional work.
+
+\section{Multi-Round and Malicious-Server Secure Aggregation}\label{sec:rw-multiround}
+
+\textbf{Multi-round protocols.} In earlier security protocols, 
+including Bell et al.'s, 
+were designed for a single round.
+Thus, their setup must be repeated for every round of federated learning~\cite{ma2023flamingo}. 
+Flamingo addresses this limitation by removing the per-round setup. 
+It adds a lightweight dropout-resilience protocol, 
+and provides security against a malicious adversary~\cite{ma2023flamingo}. 
+To contruct its sparse graph, it derives it from a random string shared by all participants. 
+This string is obtained from a randomness beacon~\cite{ma2023flamingo}, 
+Vanguard-FL adopts a similar idea to generate its graph. 
+Aion also supports multiple aggregation rounds. 
+Each client only needs to add a single mask 
+and performs a single secret sharing operation. 
+The protocol is able to tolerate malicious clients and aggregators~\cite{liu2025aion}. 
+Unlike these multiround secure aggregation protocol, 
+Vanguard-FL still runs its key exchange in every round. 
+Thus it does not achieve the same savings of these protocols due to repeated setup.
+
+\textbf{Leakage across rounds.} 
+So et al.\ identify a privacy issue that arises when different users participate in each round.
+Even when each round is securely aggregated, 
+conventional random selection can leak users' individual models 
+within a number of rounds linear in the number of users~\cite{so2023securing}. 
+To address this issue, 
+they propose a structured user selection strategy 
+that provides long-term privacy guarantees~\cite{so2023securing}. 
+Vanguard-FL addresses the same problem differently 
+by adding differential privacy noise in every aggregate (Section~\ref{sec:eval-security}) 
+rather than relying on a specific client selection strategy.
+
+\textbf{Participant selection.} 
+Many Secure aggregation and distributed differential privacy protocols usually assume an
+honest majority of participants. 
+However, an adversarial server can exploit participant selection 
+by choosing a group compromised clients to create a dishonest majority~\cite{jiang2024lotto}. 
+Lotto solves this by allowing clients to decide whether it participates using
+verifiable randomness. 
+This prevents the server from manipulating the selection process~\cite{jiang2024lotto}. 
+Vanguard-FL does not provide similar mechanism: 
+it assumes the server's roster contains no more than a fraction $\gamma$ of corrupted clients.
+
+\textbf{Model inconsistency.} 
+Pasquini et al.\ demonstrates that a malicious server can elude secure aggregation  
+by sending different models to different users. 
+By carefully selecting the models sent to participants, 
+the server can isolate a target's update despite the use of secure aggregation~\cite{pasquini2022eluding}. 
+Aion overcome this by using Byzantine fault-tolerant consensus among its aggregators to
+prevent a malicious aggregator from distributing inconsistent models~\cite{liu2025aion}.
+Vanguard-FL binds each payload to the hash of the model used to generate it. 
+However, clients do not compare hashes with each other. 
+Therefor, the protocol does not fully stop this attack, which remains an open limitation (Chapter~\ref{ch:limits}).
+
+\section{Malicious Clients and Input Validation}\label{sec:rw-validation}
+
+Secure aggregation protects the confidentiality of client updates from the server, 
+but this also hides malformed or poisoned updates,
+which make it difficult for server to inspect invalid contributions. 
+As a result, 
+Malicious clients can submit poisoned updates 
+to reduce accuracy or implant backdoors. 
+EIFFeL addresses this by performing secure aggregation with verification of updates to stop them,
+rejecting malicious contributions~\cite{roychowdhury2022eiffel}. 
+ACORN extends single-server secure aggregation with input validation, 
+allowing the server check $L_0$, $L_2$ and $L_\infty$ bounds on the inputs~\cite{bell2023acorn}. 
+Similarly, RoFL shows that enforcing norm constraints on client updates can
+mitigate several classes of attack, 
+and incorporates such constraints into single-server secure federated
+learning~\cite{lycklama2023rofl}.
+
+Other systems distribute trust across two or more servers. 
+Prio allows a small set of servers compute aggregate statistics 
+while revealing little informationl, 
+provided that at least one server is honest. 
+It also uses secret-shared non-interactive proofs 
+to identify and reject invalid inputs~\cite{corrigan2017prio}. 
+ELSA follows a similar distributed trust model, 
+using two servers to protect client updates as long as one of them is honest. 
+It also defends against malicious clients~\cite{rathee2023elsa}. 
+PINE focuses only verifying that each secret-shared contribution satisfies a bounded Euclidean norm, 
+with only a few percent of additional communication overhead~\cite{rothblum2024pine}.
+
+Unlike these approaches, 
+Vanguard-FL assumes honest-but-curious clients. 
+It does not validate inputs or prevent malicious contributions; 
+Thus, defending against malicious clients is outside the scope of this protocol.
+
+\section{Differential Privacy with Secure Aggregation}\label{sec:rw-dp}
+Several studies have investigated the ways to integrate differential privacy into secure aggregation 
+to provide additional protection for individual updates.
+Kairouz et al.\ present an end-to-end system that discretises client updates 
+and adds discrete Gaussian noise before secure aggregation. 
+This ensures that the server only sees the noisy sum rather than unprotected sum of client contributions~\cite{kairouz2021distributed}. 
+Agarwal et al.\ propose the Skellam mechanism instead. 
+Sinec Skellam is closed under summation,
+it suits distributed noise genetation 
+and needs only a Poisson sampler~\cite{agarwal2021skellam}, 
+They also evaluate it in federated learning with secure aggregation under communication constraints~\cite{agarwal2021skellam}. 
+Stevens et al.\ take a different route by building a differentially private, malicious-secure aggregation protocol 
+based on Learning With Errors~\cite{stevens2022efficient}. 
+Meanwhile, Chen et al.\ study the communication required 
+for achieving the best accuracy possible under central differential privacy
+with secure aggregation. 
+Their results show that approximately $\tilde{O}(\min(n^2 \varepsilon^2, d))$
+bits per client are both sufficient and necessary~\cite{chen2022fundamental}.
+
+Vanguard-FL adopts Skellam mechanism proposed by Agarwal et al.\, 
+and uses the conditional randomised rounding introduced by Kairouz et al. 
+Its main differences lies in how the noise is distributed among clients: 
+each client's noise is calibrated 
+so that the honest survivors alone, 
+at least $L_h = L - \lceil \gamma N \rceil$ of them, 
+can provide the full required noise. 
+The minimum cohort check ensures that this condition is satisfied before aggregation.
+
+\section{Public Randomness}\label{sec:rw-beacon}
+
+A randomness beacon provides publicly avaibale random values 
+that everyone can read.
+They are useful when all participants need to derive the same random information
+without any party controlling the outcome. 
+SPURT is a distributed randomness beacon that does not require a trusted setup. 
+It can tolerate a malicious adversary controlling up to a third of the nodes, 
+and produces outputs that are unpredictable, bias-resistant and publicly verifiable~\cite{das2022spurt}. 
+Another example is drand, a deployed distributed randomness beacon operated by the League of Entropy~\cite{drand}. 
+Randomness beacons have already been incorporated into secure aggregation systems: 
+Flamingo assumes that all parties receive the same random seed 
+from a trusted source such as a distributed randomness beacon, 
+together with a Public Key Infrastructure (PKI)~\cite{ma2023flamingo}. 
+Vanguard-FL uses a public randomness beacon for a similar purpose.
+If no external beacon is available, 
+it falls back to a commit--reveal protocol among the clients 
+to obtain the randomness.
+
+\section{Summary}\label{sec:rw-summary}
+
+Table~\ref{tab:rw-summary} provides a comparison of the main secure aggregation schemes discuessed in this chapter. 
+Vanguard-FL combines three main features in a single protocol: 
+a sparse beacon-derived graph,
+client-enforced protection against a malicious server, 
+and distributed differential privacy. 
+However, it does not address every limitation found in existing secure aggregation system. 
+It does not reuse setup across rounds, so key exchange must be done every round. 
+Also, it does not provide a mechanism for selecting participants 
+and does not validate client inputs. 
+Moreover, its use of model hashes does not fully prevent model inconsistency.
+These limitations differentiates Vanguard-FL from exisiting approaches 
+and identify areas that could be explored in future work.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Comparison with related secure aggregation schemes. ``Multi-round'' means setup is reused
+across rounds; a dash means the scheme does not address that aspect.}\label{tab:rw-summary}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+Scheme & Design & Server threat model & DP noise & Multi-round \\
+\midrule
+Bonawitz et al.~\cite{bonawitz2017practical} & complete graph & honest-but-curious or active & -- & -- \\
+Bell et al.~\cite{bell2020secure} & sparse, $k = O(\log n)$ & semi-honest or semi-malicious & -- & -- \\
+Turbo-Aggregate~\cite{so2021turbo} & multi-group circular & honest-but-curious & -- & -- \\
+LightSecAgg~\cite{so2022lightsecagg} & aggregate-mask encoding & honest-but-curious & -- & -- \\
+Flamingo~\cite{ma2023flamingo} & sparse, from a beacon & malicious & -- & yes \\
+Aion~\cite{liu2025aion} & single mask per client & malicious clients and aggregators & -- & yes \\
+Kairouz et al.~\cite{kairouz2021distributed} & uses secure aggregation & inherited & discrete Gaussian & -- \\
+Agarwal et al.~\cite{agarwal2021skellam} & uses secure aggregation & inherited & Skellam & -- \\
+Stevens et al.~\cite{stevens2022efficient} & LWE-based & malicious-secure & yes & -- \\
+\midrule
+Vanguard-FL & sparse Harary, from a beacon & malicious, checked by clients & Skellam & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
