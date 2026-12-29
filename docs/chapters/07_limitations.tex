@@ -6,37 +6,37 @@
 
 \textbf{Model inconsistency.} 
 One limitation of Vanguard-FL is that it cannot prevent 
-a malicious server from send different models to different clients.  
+a malicious server from sending different models to different clients. 
 This could allow the server to isolate a target's update during secure aggregation~\cite{pasquini2022eluding}. 
 Vanguard-FL requires each client to sign the model hash $h_r$ together with its payload. 
 The server then discards payloads for a model other than the one it broadcast. 
 Although this stops a payload from being replayed against another model, 
-but it does not fully stop the attack.
+it does not fully stop the attack.
 Each client only verifies its own model 
 and clients never compare hashes with each other.
 
 \textbf{Lack of a consistency round.} 
 Bonawitz et al.\ introduced an additional round in which users 
 sign the set of survivors and verify each other's signatures 
-before the unmasking process beigns~\cite{bonawitz2017practical}. 
-Vanguard-FL does not include this syep. 
-Instaed, each client only checks whether a server has 
-sent \emph{it} two different rosters in the same round. 
-They refuse a roster with too few survivors. 
-However,clients do not compare rosters with each other. 
-As a result, a malicious server could therefore 
+before the unmasking process begins~\cite{bonawitz2017practical}. 
+Vanguard-FL does not include this step. 
+Instead, each client only checks whether the server has 
+sent \emph{it} two different rosters in the same round, 
+and refuses a roster with too few survivors. 
+However, clients do not compare rosters with each other. 
+As a result, a malicious server could 
 distribute different rosters to different clients, 
 provided that each roster passes the cohort check.
 
 \textbf{Absence of PKI in the implementation.} 
-Like the design proposed by Bonawitz et al.\ , 
+Like the design proposed by Bonawitz et al., 
 Vanguard-FL assumes a PKI that 
 associates each client's signing key with its identity~\cite{bonawitz2017practical}. 
 However, the current implementation takes each client's
 verification key directly from its own advertisement 
-without checking them against a trusted registry. 
-Thus, if a malicious server that forges a
-whole advertisement including the verification keys, 
+without checking it against a trusted registry. 
+Thus, if a malicious server forges a
+whole advertisement, including the verification key, 
 the system is unable to detect it.
 
 \textbf{Trusted roster and Sybil clients.} 
@@ -47,13 +47,13 @@ A server could deliberately select
 compromised clients to violate this assumption~\cite{jiang2024lotto}. 
 It could also create fake identities and register them as additional clients. 
 Without a logically centralised authority that certifies identities, 
-preventing this type of Sybil attacks is difficulyt unless unrealistic assumptions are made.~\cite{douceur2002sybil}. 
-If the assumption fails, the security gurantees behind both the tail bounds for $(k, t)$ and
-the noise cohort $L_h$ no longer be valid.
+preventing this type of Sybil attack is difficult unless unrealistic assumptions are made~\cite{douceur2002sybil}. 
+If the assumption fails, the security guarantees behind both the tail bounds for $(k, t)$ and
+the noise cohort $L_h$ are no longer valid.
 
 \textbf{Beacon bias under commit--reveal.} 
 When no external beacon is available, 
-Vanguard-FL relies on a commit-reveal mechanism to generate beacon value. 
+Vanguard-FL relies on a commit--reveal mechanism to generate the beacon value. 
 However, this approach has a potential weakness.
 The last client to reveal its
 contribution can choose between two beacon values by revealing it 
@@ -75,7 +75,7 @@ by introducing additional protection against malicious inputs.
 \textbf{Leakage across rounds without noise.} 
 When differential privacy is disabled, 
 Vanguard-FL releases an exact aggregate update every round. 
-The differencing experiment demonstrates the risk of this approach.  
+The differencing experiment demonstrates the risk of this. 
 By comparing rounds with and without a victim, 
 it was possible to recover the victim's update with
 cosine similarity 0.87 for Vanguard-FL without noise. 
@@ -86,7 +86,7 @@ However, the experiment used a weak privacy budget
 ($\varepsilon \approx 50$ after 20 pairs of rounds). 
 Thus, it shows that the
 noise can reduce leakage, 
-but they do not establish that 
+but it does not establish that 
 a particular privacy budget provides sufficient protection.
 
 \textbf{Differential privacy needs a sufficiently large cohort.} 
@@ -96,8 +96,8 @@ At $\varepsilon = 4$, Vanguard-FL with noise reached 85.5\%
 accuracy with 500 clients but only 14.2\% with 100. 
 The difference is mainly because the noise on the averaged update falls as $1/N$.
 With around 100 clients, 
-which has a reasonable balance between privacy and accuracy,
-a meaningful privacy budget is not practical in this setup.
+a meaningful privacy budget with reasonable accuracy 
+is therefore not achievable in this setup.
 
 \textbf{Dropout above the design rate.} 
 Vanguard-FL uses parameters $(k, t)$ that are chosen for a design dropout rate. 
@@ -105,37 +105,37 @@ If more clients drop out, some aggregation rounds abort.
 For example, with parameters designed for 10\% dropout, 
 24\% of rounds aborted at 25\% dropout
 with 500 clients, and 80\% at 30\%. 
-Increasing the expected dropout reduce these failures, 
+Designing for a higher dropout rate reduces these failures, 
 but doing so raises $k$, 
 resulting in higher communication and computation costs for each client.
-In the 100 clients configuration, 30\% dropout is infeasible altogether.
+In the 100-client configuration, 30\% dropout is infeasible altogether.
 
 \textbf{Setup in every round.} 
 Vanguard-FL performs key exchange and secret sharing at the beginning of every round. 
 This differs from multi-round protocols such as Flamingo, 
-which reuse setup information, 
-avoiding repeating this work~\cite{ma2023flamingo}. 
-Its server computational workload 
-also grows with the number of dropped clients, \
-because it needs to reconstrut thier missing masks. 
-This can become an additional bottleneck when client participant is unstable.
+which reuse setup information 
+to avoid repeating this work~\cite{ma2023flamingo}. 
+The server's computational workload 
+also grows with the number of dropped clients, 
+because it needs to reconstruct their missing masks. 
+This can become an additional bottleneck when client participation is unstable.
 
 \textbf{Limited evaluation scope of the experiments.} 
 All experiments use MNIST with a small CNN with $d = 18{,}378$ parameters and 
 an IID data split. 
 A fixed clip bound was also used throughout the experiment.
-Although quantile clipping strategy and the noised clip indicator 
+Although the quantile clipping strategy and the noised clip indicator 
 are implemented and tested, 
-they were not evaluated as part of training experiments. 
+they were not evaluated in the training experiments. 
 In addition, only the main configuration was run with three seeds, 
-while the other configuration was run once. 
+while the other configurations were run once. 
 Each cost measurement was also based on a single round. 
 Since the network is simulated in one process, 
 the reported times do not account for network latency. 
 Furthermore, the complete-graph baseline was measured only up
 to 300 clients. 
 These factors limit how far the experimental findings can be generalised 
-to larger and more realistic federated learning.
+to larger and more realistic federated learning deployments.
 
 \section{Future Work}\label{sec:future}
 
@@ -156,12 +156,12 @@ and limit Sybil clients,
 making it more difficult for a server to introduce fake participants. 
 In addition, participant selection could be more transparent 
 by adopting a verifiable, client-driven participant selection such as Lotto's~\cite{jiang2024lotto}.
-This would reduce the server's ability from choosing a dishonest majority.
+This would limit the server's ability to choose a dishonest majority.
 
 \textbf{Lower cost.} 
 Another direction for improvement is to reduce the overhead 
 associated with protocol setup.
-Reusing key exchange and secret-sharing informationacross rounds, 
+Reusing key-exchange and secret-sharing information across rounds, 
 as Flamingo does~\cite{ma2023flamingo}, 
 would remove most of the repeated work. 
 The server's computational cost could also be reduced 
@@ -171,25 +171,25 @@ rather than processing the masks of individual dropped clients.
 This could make the server's work independent of the number of dropped clients.
 
 \textbf{Malicious clients.} 
-Current implementation of Vanguard-FL assumes that 
+The current implementation of Vanguard-FL assumes that 
 all clients follow the protocol correctly.
-Further implementations should introduce 
+Future versions should introduce 
 input validation to prevent malicious clients from submitting manipulated updates. 
-For example norm-bound checks from ACORN~\cite{bell2023acorn} 
+For example, the norm-bound checks of ACORN~\cite{bell2023acorn} 
 and RoFL~\cite{lycklama2023rofl} could be incorporated 
 to protect the model against poisoned updates. 
 The existing clipping mechanism that Vanguard-FL
 already applies would need to be strengthened 
 so that clipping is verified and enforced 
-by the protocol rather than relying clients to apply it correctly.
+by the protocol rather than relying on clients to apply it correctly.
 
 \textbf{Broader evaluation.} 
 Further experiments are needed to obtain a more complete understanding 
 of Vanguard-FL's performance and limitations. 
 The evaluation should be extended to larger models and datasets 
 to determine whether the protocol remains practical as model size increases. 
-Non-IID data distribution should also be tested,
-although the current implementation already supports. 
+Non-IID data distributions should also be tested, 
+which the current implementation already supports. 
 In addition, future experiments should evaluate adaptive quantile clipping, 
 and use more seeds for every configuration 
 to improve the reliability of the results. 

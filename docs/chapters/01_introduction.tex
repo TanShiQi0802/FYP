@@ -9,70 +9,70 @@ Instead of sharing their own data,
 clients will receive the current shared model from the server,
 use the parameters as initialisation to train with their local dataset,
 and send back the resulting model update back to the server. 
-The server then aggregates the locally computer updates to learn and improve the shared model.~\cite{mcmahan2017communication}. 
+The server then aggregates the locally computed updates to learn and improve the shared model~\cite{mcmahan2017communication}. 
 This approach follows the principle of data minimisation: 
 an update is specific to the current model and generally contains much less
 information than the raw data it was computed from~\cite{mcmahan2017communication}.
 
 However, providing less information does not mean no information. 
-As mentioned by McMahan et al.\ , model updates can still reveal sensitive information about the training dataset. 
-He showed it using a model with sparse bag-of-words features: 
-the non-zero entries of a gradient vector reveal exactly the user input~\cite{mcmahan2017communication}. 
-Later work shows that more information can be leaked through aggregated sum. 
+As McMahan et al.\ note, model updates can still reveal sensitive information about the training dataset. 
+They illustrate this with a model with sparse bag-of-words features: 
+the non-zero entries of a gradient vector reveal exactly which words the user typed~\cite{mcmahan2017communication}. 
+Later work shows that much more information can be leaked from an individual update. 
 Zhu et al.\ showed the private training images could be reconstructed pixel by pixel, 
 and text token by token, using shared gradients~\cite{zhu2019deep}.
-Geiping et al.\ also demonstrated the reconstruction of  high-resolution images from the gradients of
+Geiping et al.\ also demonstrated the reconstruction of high-resolution images from the gradients of
 trained deep networks~\cite{geiping2020inverting}. 
-Privacy risks do not limit to only reconstructing the original data. 
+
+Privacy risks are not limited to reconstructing the original data. 
 An attacker can determine whether a particular record was used for training.
 This attack is known as membership inference.
 It has been demonstrated against trained models~\cite{shokri2017membership} 
 as well as in federated learning from parameter updates~\cite{nasr2019comprehensive}.
-These findings threfore suggest that sending updates without additional protection is not private.
+These findings therefore suggest that sending updates without additional protection is not private.
 
 Practical federated learning systems address this with secure aggregation. 
-This technqiue prevents individual updates from being inspected by the server 
-and that the server sees only the combined result~\cite{bonawitz2019towards}. 
+This technique prevents individual updates from being inspected by the server, 
+so that the server sees only the combined result~\cite{bonawitz2019towards}. 
 This project aims to explore a stronger level of protection by considering that the server is malicious and the clients are honest-but-curious.
 The main objective is to investigate how model training can be carried out via federated learning 
 while ensuring that the server only receives a protected and noisy aggregate of client updates
-in which the server cannot recover the individual updates by any means.
+from which the server cannot recover any individual update.
 
 
 \section{Secure Aggregation and Its Limits}\label{sec:limits}
 
 Secure aggregation allows a server to compute the sum of updates from many clients
 without learning any individual vector.
-It is able to tolerate clients drop out during the protocol at any phase~\cite{bonawitz2017practical}.
+It can tolerate clients dropping out at any point during the protocol~\cite{bonawitz2017practical}.
 The idea of secure aggregation is that each client adds random masks to its update 
 such that all masks will cancel each other when all updates are summed. 
-Clients also use secret-sharing to distribute their seeds of its masks which are needed by the server 
-to recover the masks of clients that dropped out. 
+Clients also secret-share the seeds of their masks, which the server needs 
+to recover the masks of clients that drop out. 
 Although secure aggregation can protect the individual updates in a single round against a server that follows the protocol,
 it does not provide sufficient protection against a malicious server. 
-A malicious server can carry out several attacks to get through it:
+A malicious server can get around it in several ways:
 \begin{enumerate}
   \item \textbf{Lying about dropouts.} During the protocol, the server can claim that a client has dropped out, 
   so the other clients help it remove that client's masks. 
-  In an active attack, a server can learn a client's update
+  A server in the active model can learn a client's update
   simply by lying about whether it dropped out~\cite{bonawitz2017practical}. 
-  In particular, isolating one client's contibution by declaring every client but one dropped.
+  In particular, declaring every client but one dropped isolates that one client's contribution.
   \item \textbf{Choosing the participants or the graph.} Some protocols that can tolerate only a minority of
   corrupt clients can be broken by a malicious server. 
-  If the server can choose the participants, it can simply selects compromised clients until they form a
+  If the server can choose the participants, it can simply select compromised clients until they form a
   majority~\cite{jiang2024lotto}. 
   A similar concern also applies to protocols with sparse communication graphs. 
-  If the server chooses the graph, it will weaken the security gurantees of the protocol. 
-  Thus the choice of neighbours must not be left to it~\cite{bell2020secure}.
+  If the server chooses the graph, it can weaken the security guarantees of the protocol. 
+  Thus, the choice of neighbours must not be left to it~\cite{bell2020secure}.
   \item \textbf{Comparing rounds.} Secure aggregation is designed to protect individual updates within each training round separately. 
-  It does not prevent sensitive information from exposure across multiple rounds.
+  It does not prevent sensitive information from being exposed across multiple rounds.
   When different clients participate in different rounds, 
   a server may compare the aggregates to reveal individual models. 
   Such information can be recovered within a number of rounds linear in the number of users~\cite{so2023securing}.
   \item \textbf{Sending different models.} A server may send different models to different clients. 
-  This allows the server to manipulate the training process 
-  and potentially obtain private information from individual clients,
-  bypassing the security of secure aggregation~\cite{pasquini2022eluding}.
+  This lets the server arrange for the aggregate to reveal a target client's update, 
+  eluding secure aggregation as if it were not in place~\cite{pasquini2022eluding}.
 \end{enumerate}
 
 The third problem is important because it cannot be solved by hiding individual updates. 
@@ -82,53 +82,53 @@ differential privacy is introduced.
 It adds calibrated noise to the released result to limit the individual information revealed. 
 In distributed differential privacy, 
 each client adds a small amount
-of noise to its own update before sending them for secure aggregation. 
+of noise to its own update before sending it for secure aggregation. 
 Thus, the server only receives the noisy sum~\cite{kairouz2021distributed}. 
 The main challenge is to combine distributed differential privacy with a secure aggregation protocol 
 that also resists the first two problems.
-At the same time, the additional computaion and communication cost 
+At the same time, the additional computation and communication cost 
 required by these protections must remain practical and affordable for clients with limited resources.
 
 \section{Contributions}\label{sec:contributions}
 
 This project presents Vanguard-FL, a secure aggregation protocol for federated learning where the server is malicious 
-and the clients are hones-but-curious who follows the protocol but may collude with each other and the server.
-This project focuses on the designs, implementations and evaluations of Vanguard-FL. 
+and the clients are honest-but-curious: they follow the protocol but may collude with each other and with the server.
+This project covers the design, implementation and evaluation of Vanguard-FL. 
 Its contributions are:
 \begin{enumerate}
   \item \textbf{A protocol in which clients check the server.} 
   In each round, the communication graph is constructed as a
   Harary graph laid over a permutation derived from a public randomness beacon. 
-  This design follows the sparse graphs proposed by Bell et al.~\cite{bell2020secure}. 
+  This design follows the sparse graphs proposed by Bell et al.~\cite{bell2020secure} 
   and the beacon-derived graphs used in Flamingo~\cite{ma2023flamingo}. 
-  As in Bell et al, the degree $k$ and threshold $t$ are selected from binomial tail bounds. 
-  What differentiates Vanguard-FL from the protocol by Bell et al is that 
+  As in Bell et al., the degree $k$ and threshold $t$ are selected from binomial tail bounds. 
+  What differentiates Vanguard-FL from the protocol of Bell et al.\ is that 
   every client re-computes the smallest safe $k$ and $t$ 
   and rejects any parameters below these. 
   Before releasing any shares, 
-  clients also verify that at least a minimum cohort $L$ and fraction $\lambda$ of clients survive . 
-  These checks prevent the server from weakening the parameters or isolating individual client.
+  clients also verify that at least a minimum cohort $L$ and fraction $\lambda$ of clients survive. 
+  These checks prevent the server from weakening the parameters or isolating an individual client.
   \item \textbf{Distributed differential privacy inside the masks.} 
-  Before masking updates, each client add Skellam noise to them~\cite{agarwal2021skellam}. 
+  Before masking its update, each client adds Skellam noise to it~\cite{agarwal2021skellam}. 
   The noise is distributed over the noise cohort of size
   $L_h = L - \lceil \gamma N \rceil$, 
   which represents the minimum number of survivors guaranteed to be honest. 
   This allows the privacy guarantee to hold even if corrupt clients reveal their own noise. 
   Updates are also quantised with conditional randomised rounding~\cite{kairouz2021distributed}. 
-  In addition, the clip bound is adaptable using a noised count, 
+  In addition, the clip bound can adapt using a noised count, 
   and R\'enyi differential privacy is used to track overall privacy loss.
   \item \textbf{Compression under secure aggregation.} 
   Clients send only a random subset of coordinates chosen
   from the public randomness beacon in each round. 
-  Thus all clients transmit the same coordinates 
-  and prevent the server cannot choose the desired coordinates. 
-  Error feedback is also applied at client side so that the unsent coordinates in current round are carried to later rounds.
-  \item \textbf{Protocol implementation and testing} 
+  Thus, all clients transmit the same coordinates, 
+  and the server cannot choose which coordinates it sees. 
+  Error feedback is also applied on the client side, so that the coordinates not sent in the current round are carried to later rounds.
+  \item \textbf{Protocol implementation and testing.} 
   Vanguard-FL is implemented in Python with standard cryptographic primitives (X25519, Ed25519, AES-GCM, HKDF and
   Shamir secret sharing).
   The implementation is supported by 97 automated tests 
   covering its main components and their expected behaviour.
-  \item \textbf{Performance and evaluation} 
+  \item \textbf{Performance and evaluation.} 
   Vanguard-FL is evaluated with and without differential privacy, 
   against four baselines: 
   plain federated averaging, 
@@ -136,8 +136,8 @@ Its contributions are:
   a sparse-graph protocol with a weaker threshold rule, 
   and local differential privacy. 
   The evaluation covers accuracy, computational cost, communication overhead and security 
-  under different number of users, sparsity level, 
-  dropout rate and the privacy cost.
+  under different numbers of users, sparsity levels, 
+  dropout rates and privacy budgets.
 \end{enumerate}
 
 \section{Report Organisation}\label{sec:organisation}

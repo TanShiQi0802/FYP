@@ -10,7 +10,7 @@ Privacy-preserving federated learning with secure multi-party computation (CCDS2
 | `comparison/` | baselines B0-B5, the torch-free training engine, attacks and abort-rate analysis |
 | `experiments/` | scripts that write CSVs to `experiments/results/` |
 | `tests/` | 93 tests; run without torch or pytest |
-| `docs/` | methodology |
+| `docs/` | methodology and the report (LaTeX source and `main.pdf`) |
 
 ## Run
 

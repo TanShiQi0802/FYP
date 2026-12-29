@@ -8,17 +8,17 @@
 \newcommand{\Ur}{\mathcal{U}_r}
 
 Vanguard-FL is a secure aggregation protocol designed for federated learning. 
-It allows a server to train a shared model from client updates without gaining accesss to their individual updates. 
+It allows a server to train a shared model from client updates without gaining access to their individual updates. 
 The protocol also accounts for clients dropping out mid-round, 
 and ensures that only a differentially private sum is released. 
-This chapter presents the design of Vangurad-FL, 
+This chapter presents the design of Vanguard-FL, 
 beginning with the notation used throughout the protocol (Section~\ref{sec:notation}) 
 followed by the threat model (Section~\ref{sec:threat}). 
 Section~\ref{sec:protocol} describes the complete protocol for a single training round, 
 as illustrated in Figure~\ref{fig:protocol}.
-The remaining sections explain main components of the protocol 
+The remaining sections explain the main components of the protocol 
 and the analysis behind it in the order in which a round runs. 
-Section~\ref{sec:setup} discusses the beacon establishment, communication graph and parameter selection.  
+Section~\ref{sec:setup} discusses the beacon establishment, communication graph and parameter selection. 
 Section~\ref{sec:clip-sparse} explains clipping and sparsification, 
 while Section~\ref{sec:quant-dp} covers quantisation and distributed differential privacy. 
 Section~\ref{sec:masking} describes the masking, dropout recovery and admission control procedures.
@@ -73,27 +73,27 @@ Shamir secret sharing~\cite{shamir1979share} operates over a prime field,
 where every nonzero element has a multiplicative inverse 
 and Lagrange interpolation is defined. 
 For this purpose, $P$ is selected to be just above $2^{256}$, 
-allowing any 32-byte secret to be reprsented as a single field element; 
+allowing any 32-byte secret to be represented as a single field element. 
 Secrets are sampled below $P$ by
 rejection sampling rather than reduced modulo $P$. 
-In contrast, mask arithmetic instead uses $q = 2^{32}$, 
+In contrast, mask arithmetic uses $q = 2^{32}$, 
 which is a power of two. 
-A power of two modulus allows arithmetic to take advantage of native unsigned interger wrap-sround, 
+A power-of-two modulus allows arithmetic to take advantage of native unsigned integer wrap-around, 
 which enables a straightforward addition and cancellation of masks.
 
 Each client holds three independent keypairs,
 each serving a separate purpose. 
-The mask key $sk_u$ is used to generate pairwise keypairs 
+The mask key $sk_u$ is used to derive the pairwise mask seeds 
 and is deliberately recoverable.
 It is secret-shared among the client's neighbours. 
 The communication key $ck_u$ is used only to encrypt shares in transit 
 to protect the confidentiality of the data. 
 The signing key $gk_u$ authenticates every message the client sends,
-allowing other clients to verify the messages genuinely originate from the claimed client.
+allowing the server and other clients to verify that the messages genuinely come from the claimed client.
 
 \section{Threat Model}\label{sec:threat}
 
-Vanguard-FL is deisgned to operate when server is malicious, 
+Vanguard-FL is designed to operate when the server is malicious, 
 with honest-but-curious clients of which a fraction $\gamma$ may
 collude with the server and each other, 
 and a publicly verifiable randomness beacon.
@@ -104,22 +104,22 @@ It may attempt to manipulate the execution of the protocol.
 For instance, it may choose the roster, discard submitted payloads, 
 misreport dropouts, equivocate between clients by sending inconsistent information, 
 or try to isolate a single client. 
-Nevertheless, the server is assumed that it cannot break X25519, Ed25519, AES-GCM or SHA-256, 
+Nevertheless, the server is assumed to be unable to break X25519, Ed25519, AES-GCM or SHA-256, 
 on which the protocol relies. 
 Since the server is untrusted, 
 it cannot be relied on to generate the communication graph honestly. 
 Thus, the choice of neighbours must not be left to it~\cite{bell2020secure}.
-The clients must be able to independently decide their neighbours without the server.
+The clients must be able to derive their neighbours independently of the server.
 
 \textbf{Clients.} 
 Clients are honest-but-curious: 
-they follow the presrcibed protocol, 
+they follow the prescribed protocol, 
 but they are curious about the individual information of the other clients. 
 Up to a fraction $\gamma$ of them may collude with each other 
-or with the server to learn the local data of other paticipants.
-For instance, they can combine all data available to them,
-including their own masks and noise 
-to resconstruct individual model updates.
+or with the server to learn the local data of other participants.
+For instance, they can combine all the data available to them,
+including their own masks and noise, 
+to reconstruct individual model updates.
 
 \textbf{Beacon.} 
 The beacon is public and unpredictable until the roster is fixed~\cite{das2022spurt}. 
@@ -135,14 +135,14 @@ Vanguard-FL assumes such a PKI is available.
 However, the current implementation takes each client's verification key $gpk_u$ 
 from its advertisement 
 without checking it against a trusted registry. 
-This limination is futher discussed in Chapter~\ref{ch:limits}.
+This limitation is further discussed in Chapter~\ref{ch:limits}.
 
 \textbf{Out of scope.} 
-Certain attacks are not considered in current design. 
+Certain attacks are not considered in the current design. 
 We do not consider malicious clients that submit crafted updates, 
-Sybil attacks in which the server creates fake clients identities~\cite{douceur2002sybil}, 
+Sybil attacks in which the server creates fake client identities~\cite{douceur2002sybil}, 
 or model inconsistency attacks 
-in which different clients received different global models from the server~\cite{pasquini2022eluding}.
+in which different clients receive different global models from the server~\cite{pasquini2022eluding}.
 Chapter~\ref{ch:limits} discusses these limitations and possible extensions.
 
 \section{Protocol}\label{sec:protocol}
@@ -150,29 +150,28 @@ Chapter~\ref{ch:limits} discusses these limitations and possible extensions.
 Figure~\ref{fig:protocol} illustrates the workflow of one training round, 
 based on the protocol structure of Bonawitz et al.~\cite[Fig.~4]{bonawitz2017practical}. 
 A round consists of four message rounds, each performing a different function. 
-Round~0 covvers key advertisement where clients publish public keys and related information. 
+Round~0 covers key advertisement, where clients publish their public keys and related information. 
 Share exchange is carried out in Round~1. 
-In this round, clients distribute encrypted secret shares among thir neighbours. 
-Round~2 involves masked input collection where clients submit their masked model updates to the server. 
-Lastly,  Round~3 handles unmasking and the recovery of aggregated result. 
+In this round, clients distribute encrypted secret shares among their neighbours. 
+Round~2 involves masked input collection, where clients submit their masked model updates to the server. 
+Lastly, Round~3 handles unmasking and the recovery of the aggregated result. 
 Parts in red and underlined are not in the sparse-graph protocol of Bell et al.~\cite{bell2020secure}. 
-These modifications are intended to reduce the probability 
-for a malicious server from choosing the graph, 
-selecting unsuitable parameters 
-or affects the composition of the participating cohort.
+These modifications stop a malicious server from choosing the graph, 
+announcing unsafe parameters 
+or controlling the composition of the surviving cohort.
 The protocol also incorporates differential privacy and communication compression 
-to enchance the privacy protection while reducing overhead.
+to enhance privacy protection while reducing overhead.
 
 The protocol uses several cryptographic building blocks to support its operations. 
 They are \op{KA}, X25519 key agreement~\cite{bernstein2006curve25519}; \op{SIG},
 Ed25519 signatures~\cite{bernstein2012highspeed}; \op{AE}, AES-256-GCM authenticated encryption;
-\op{SS}, $t$-out-of-$k$ Shamir secret sharing over $\mathbb{F}_P$~\cite{shamir1979share}.
+\op{SS}, $t$-out-of-$k$ Shamir secret sharing over $\mathbb{F}_P$~\cite{shamir1979share};
 HKDF-SHA256~\cite{krawczyk2010hkdf} for key derivation; 
 \op{PRG}, HKDF-SHA256 expanded into an AES-256-CTR keystream;
 and $H$, SHA-256. 
 
-An additional precaution is applied to all hashing and signing operations. 
-Every message begins with its own label to identify its intended purpose. 
+An additional precaution is applied to all hashing and signing operations: 
+every hashed or signed message begins with its own label to identify its intended purpose. 
 This prevents a signature generated for
 one message type from being reused in another context. 
 For readability, 
@@ -326,7 +325,7 @@ privacy and compression.}\label{fig:protocol}
 \textbf{Beacon establishment.}
 Vanguard-FL derives each round's communication graph from a public random value. 
 Every client computes its own neighbours locally using the same random seed 
-rather than relying on the server to assign. 
+rather than relying on the server to assign them. 
 This follows Flamingo~\cite{ma2023flamingo}, 
 which also assumes that all parties share a common random seed from a trusted source, 
 such as a distributed randomness beacon, alongside a PKI. 
@@ -340,48 +339,48 @@ This is important because letting the server generate the beacon would be unsafe
 A malicious server could redraw it 
 until a chosen victim's neighbourhood suited it.
 
-When no external beacon is available, Vanguard-FL provides an alternative based on commit--reveal procedure. 
+When no external beacon is available, Vanguard-FL provides an alternative based on a commit--reveal procedure. 
 Each client independently samples a random value $\omega_u$ and a nonce $n_u$, commits to
 $c_u = H(\lbl{beacon-commit} \| \omega_u \| n_u)$ inside its key advertisement, and reveals
 $(\omega_u, n_u)$ after the roster is finalised. 
-The beacon is then calculated: 
+The beacon is then computed as 
 $\beta_r = H\left(\lbl{beacon-commitreveal} \,\|\, r \,\|\, \bigoplus_u \omega_u\right)$. 
-Although this removes the need for external beacon, 
+Although this removes the need for an external beacon, 
 it does not completely eliminate the possibility of bias.
-The last client to reveal its contribution can still influence the resulting beacon  
+The last client to reveal its contribution can still influence the resulting beacon 
 by choosing to reveal or withhold its value.
-This limitation is acknowledge in the protocol design.
+This limitation is acknowledged in Chapter~\ref{ch:limits}.
 
 \textbf{Key advertisement.}
 At the beginning of each round, 
 client $u$ generates a new mask keypair $(sk_u, pk_u)$ and a
 self-mask seed $b_u$. 
-The client then constructs and broadcasts its key advertisment:
+The client then constructs its key advertisement and sends it to the server:
 \[
 A_u = \left(u,\ pk_u,\ cpk_u,\ gpk_u,\ c_u,\
 \mathrm{Sign}\!\left(gk_u,\ \lbl{advert} \| r \| u \| pk_u \| cpk_u \| c_u\right)\right),
 \]
 where $c_u$ is the beacon commitment under the commit--reveal fallback 
-which is otherwise left empty. 
+and is otherwise left empty. 
 Including the identifier $u$ inside the signed message ensures that 
-a valid advertisement cannot be associated with another client's identity.  
+a valid advertisement cannot be associated with another client's identity. 
 Similarly, because the commitment is inside it, 
-the server cannot substitute or modify a client's beacon contribution with its own undetected.
-This allows the advertisment to serve as an authenticated source of public key information 
+the server cannot replace a client's beacon contribution with its own without being detected.
+This allows the advertisement to serve as an authenticated source of public key information 
 for the rest of the protocol.
 
 \textbf{State broadcast.}
-After collecting the advertisments, the server sends every client the round configuration. 
+After collecting the advertisements, the server sends every client the round configuration. 
 This includes the canonical roster $\Ur$, 
 the beacon $\beta_r$ and the parameters
 $k, t, L, \lambda$. 
-These values are signed together and send 
+These values are signed together and sent 
 along with the advertisements of that client's $k$ neighbours 
 to ensure that clients receive an authenticated configuration.
-Since the communication topology determined by a public function of the signed values,
+Since the communication topology is determined by a public function of the signed values,
 the server can work out every neighbourhood itself. 
-Thus, with external beacon, 
-the server does not need to send every client's adverstisment to the entire roster.
+Thus, with an external beacon, 
+the server does not need to send every client's advertisement to the entire roster.
 Under commit--reveal, however, every client receives all advertisements, 
 since $\beta_r$ depends on every commitment. 
 Sending only neighbours' advertisements reduces the setup
@@ -390,12 +389,12 @@ to 4 bytes per roster entry together with about 164
 bytes per neighbour.
 
 \textbf{Setup verification.}
-Before proceeding with the next step, client first checks whether the configuration received from the server is valid.
+Before proceeding with the next step, the client first checks whether the configuration received from the server is valid.
 Client $u$ verifies the server's signature 
 and confirms the value of $\beta_r$ against the public source (under commit--reveal, 
 it first verifies every advertisement to ensure that 
 the published commitments are authentic). 
-The client then checks the server provided parameters against values it computes or agreed itself:
+The client then checks the server-provided parameters against values it computes or has agreed on itself:
 \begin{itemize}
   \item $k \ge k_{\min}(N) = \lceil \ln(\varepsilon_p / N) / \ln \gamma \rceil$, the smallest degree
   at which the privacy bound below can hold at all;
@@ -404,26 +403,26 @@ The client then checks the server provided parameters against values it computes
   \item $L \ge L_{\mathrm{agreed}}$ and $\lambda \ge \lambda_{\mathrm{agreed}}$, agreed out of band
   (by default $L = \max(10, \lceil N/2 \rceil)$ and $\lambda = 0.5$).
 \end{itemize}
-Enforcing these minimum values client-side are an addition security measure of Vanguard-FL. 
-Without them, a malicious server could announce a low enough Sharmir
-threshold which allows colluding clients alone hold $t$ shares of a victim. 
-Similarly, it could reduce minimum cohort size and attempt to isolate one client. 
+Enforcing these minimum values on the client side is an additional security measure of Vanguard-FL. 
+Without them, a malicious server could announce a Shamir
+threshold low enough for its colluding clients alone to hold $t$ shares of a victim. 
+Similarly, it could reduce the minimum cohort size and attempt to isolate one client. 
 Once the communication topology is derived, 
 client $u$ verifies the advertisement of each of its $k$ neighbours. 
-It also checks every advertisement is associated with the correct client identifier. 
+It also checks that each advertisement is associated with the correct client identifier. 
 Any missing or invalid neighbour advertisement is treated as a protocol violation. 
 There is no need for every client to verify the advertisements of the entire roster 
 because client $u$ uses no other client's keys, 
 and it costs $k$ signature checks per client instead of $N$. 
-On any failure the client terminates its participation in the round. 
+On any failure, the client terminates its participation in the round. 
 Only successfully verified advertisements are accepted as key material the protocol trusts.
 
 \textbf{Graph.}
 The communication topology is a Harary graph, 
 following the approach by Bell et al.~\cite{bell2020secure}. 
 The graph is constructed deterministically 
-to ensure clients obtain identical neighbourhood
-without requiring server to assign communication partners.
+to ensure that clients obtain identical neighbourhoods
+without requiring the server to assign communication partners.
 Every client derives the same permutation of $\Ur$ from
 $H(\lbl{topology} \,\|\, |\Ur| \,\|\, \Ur \,\|\, \beta_r)$, 
 using a Fisher--Yates shuffle driven by an AES-CTR keystream with rejection sampling, 
@@ -434,11 +433,11 @@ For an odd value of $k$,
 it also connects to the antipodal position. 
 The resulting Harary graph $H_{k,N}$ is exactly $k$-regular and $k$-connected~\cite{harary1962maximum}. 
 The $k$-regular property
-ensures that every client exactly $k$ neighbours, 
+ensures that every client has exactly $k$ neighbours, 
 thus the communication cost is the same for all clients. 
-The $k$-connected property, 
+The $k$-connected property 
 ensures that the graph stays connected even after any $k - 1$ clients are removed. 
-This provides resiliennce against client dropouts during training. 
+This provides resilience against client dropouts within a round. 
 One exception occurs when $kN$ is odd. 
 Under this condition, constructing a $k$-regular graph is mathematically impossible. 
 Thus, the protocol reduces $k$ by one to obtain a valid graph.
@@ -447,8 +446,8 @@ Thus, the protocol reduces $k$ by one to obtain a valid graph.
 The degree $k$ and the Shamir threshold $t$ have direct influence on 
 both privacy and dropout resilience of Vanguard-FL.
 They are chosen from tail bounds, 
-following the probabilistic approach by Bell et al.~\cite{bell2020secure}, 
-This keep the probability of the bad events (a corrupt coalition holding $t$ shares of a
+following the probabilistic approach of Bell et al.~\cite{bell2020secure}. 
+This keeps the probability of the bad events (a corrupt coalition holding $t$ shares of a
 client, or dropouts leaving fewer than $t$ shareholders) negligible. 
 The pair $(k, t)$ is the smallest with $k \ge k_{\min}(N)$ that satisfies both
 \begin{itemize}
@@ -457,8 +456,8 @@ The pair $(k, t)$ is the smallest with $k \ge k_{\min}(N)$ that satisfies both
 \end{itemize}
 Both are exact binomial tails, union-bounded over the $N$ clients 
 so that each statement holds for the whole round. 
-This provides protection at the level of entire training 
-rather than considering each client independently.
+This provides protection at the level of the whole round 
+rather than for each client separately.
 
 Simply choosing a threshold to only exceed the coalition's expected size, 
 $t > \gamma k$, is insufficient. 
@@ -468,22 +467,21 @@ a coalition then holds at least $t$ shares of a given client with probability $0
 so about 54 of the 100 clients could be unmasked without the server's help. 
 The tail rule gives $(k, t) = (46, 27)$,
 with a failure probability below $10^{-8}$ per client.
-This illustrates why considering the probability of a succssful coalition attack
+This illustrates why considering the probability of a successful coalition attack
 is more appropriate than relying solely on its expected size.
 
 The choice of $k$ is itself a trade-off: 
 too small a degree can leave isolated clients whose inputs are then unmasked, 
-while a degree close to $N$ increases the total cost proportionally to
+while a degree close to $N$ makes the total cost grow as
 $O(N^2)$~\cite{ma2023flamingo}. 
-
 The choice of $t$ is another: 
 robustness needs $t$ well below $(1 - \delta)k$, 
-privacy however needs $t$ well above $\gamma k$, 
-The statistical nargins required to satisfy both conditions grow as $\sqrt{k}$. 
+while privacy needs $t$ well above $\gamma k$, 
+and the statistical margins required to satisfy both conditions grow as $\sqrt{k}$. 
 The two bounds are therefore jointly infeasible for small cohorts. 
 When the two requirements are not simultaneously achievable, 
 Vanguard-FL rejects the configuration 
-rather than selecting parameters that fail to meet the required security gurantees. 
+rather than selecting parameters that fail to meet the required security guarantees. 
 Table~\ref{tab:parameter-selection} shows the
 selected pairs for $\gamma = 0.2$ and $\varepsilon_r = \varepsilon_p = 10^{-6}$.
 
@@ -504,7 +502,7 @@ $N$ & 0\% dropout & 10\% dropout & 30\% dropout \\
 \end{tabular}
 \end{table}
 
-There is an interesting observation when assumed dropout rate is zero. 
+There is an interesting observation when the assumed dropout rate is zero. 
 In this case, the search returns $t = k$, 
 which tolerates no dropout at all, 
 since all $k$ shares are needed for reconstruction. 
@@ -512,7 +510,7 @@ Although this satisfies the robustness condition
 under the assumption that no clients drop out,
 it provides no tolerance for unexpected disconnections.
 This is an artefact of the vacuous robustness bound.
-Thus, configurations with $t = k$ is not considered as suitable operating points.
+Thus, configurations with $t = k$ are not considered suitable operating points.
 
 \section{Clipping and Sparsification}\label{sec:clip-sparse}
 
@@ -530,28 +528,28 @@ obtain information about individual clients.
 Client $u$ then trains for $E$ local epochs from global model $W_r$ 
 and calculates its model update.
 The update also includes $e_u$ which is the residual carried over from earlier rounds,
-allowing information omitted during earlier sparsification steps to bve retained.
+allowing information omitted during earlier sparsification steps to be retained.
 It is expressed as
-$\Delta_u = (W^{\mathrm{local}}_u - W_r) + e_u$, 
+$\Delta_u = (W^{\mathrm{local}}_u - W_r) + e_u$.
 
 \textbf{Clipping.}
-Before updates are sparsified, Vanguard-FL applies in $L_2$ norm clipping
-to limite their magnitude. 
-Client $u$ first determines whether its original update exceeds the clipping bound $C_r$.
+Before updates are sparsified, Vanguard-FL applies $L_2$-norm clipping
+to limit their magnitude. 
+Client $u$ first determines whether its update is within the clipping bound $C_r$.
 This is recorded using the binary indicator
 $z_u = \mathbf{1}[\|\Delta_u\|_2 \le C_r]$.
 The update is then scaled according to
 \[
 \Delta'_u = \Delta_u \cdot \min\left(1, \frac{C_r}{\|\Delta_u\|_2}\right).
 \]
-This operation ensures that the resulting update does not exceed the specified L2 norm bound.
+This operation ensures that the resulting update does not exceed the specified $L_2$-norm bound.
 Updates that already satisfy the clipping condition remain unchanged,
 whereas larger updates are scaled down accordingly.
 
 Clipping is applied before sparsification for two reasons. 
 First, the retained slice of a clipped vector has norm at most $C_r$. 
 This provides the sensitivity bound required by subsequent privacy analysis. 
-Second, the clipping indicator $z_u$ reflects whether original client update exceeds the clipping threshold, 
+Second, the clipping indicator $z_u$ reflects whether the original client update is within the clipping threshold, 
 rather than depending on $\rho$.
 This allows the protocol to estimate the distribution of update norms using clipping indicators.
 
@@ -560,38 +558,36 @@ Once clipping has completed, Vanguard-FL reduces the number of transmitted model
 All clients derive the same index set using the previously generated sparsity seed:
 $I_r = \operatorname{RandK}(\zeta_r, d, m)$.
 The selection procedure uses a partial Fisher--Yates shuffle driven by an AES-CTR keystream, 
-and keep $g_u = \Delta'_u[I_r]$. 
+and the client keeps $g_u = \Delta'_u[I_r]$. 
 The protocol adopts Rand-K rather than Top-K for two reasons. 
 First, secure aggregation relies on all clients applying masks to matching coordinates 
-so that the masks cancel correctly during sparsification.
+so that the masks cancel correctly during aggregation.
 Using different coordinate selections would interfere with this cancellation process. 
 Second, a Top-K index set would itself reveal 
 which parameters a client's data moves.
-
-Rand-K avoids this issue by selecting coordinates independently of the update values.
+Rand-K avoids both issues by selecting coordinates independently of the update values.
 Since the selection is determined by a common beacon-derived seed, 
 every participant uses the same coordinates throughout the aggregation process.
 
 \textbf{Error feedback.}
 Although sparsification reduces communication overhead, 
-some update coordinates are not transmitted in current round.
+some update coordinates are not transmitted in the current round.
 These coordinates outside $I_r$ stay in the residual vector $e_u$ 
 and are added to the next round's update.
 Thus, sparsification defers information rather than discarding it.
-
-This is known as error feedback.
-Rather than permanently discarding ommitted information,
-the protocol carries it forward until corresponding coordinates can be included in a later update.
-According to the convergence analysis in ~\cite{stich2018sparsified}, 
+This is known as error feedback:
+rather than permanently discarding omitted information,
+the protocol carries it forward until the corresponding coordinates can be included in a later update.
+According to the convergence analysis of Stich et al.~\cite{stich2018sparsified}, 
 Rand-K with error feedback converges at the same rate as uncompressed SGD. 
 The residual is updated only when a round completes. 
 If a round is abandoned, it is left unchanged.
-This prevents clients from modifying their accumulated error infomation 
+This prevents clients from modifying their accumulated error information 
 based on an aggregation result that was never successfully released.
 
 \textbf{Clip update.}
-Vanguard-FL supports three clip strategies across training rounds. 
-Under the quantile strategy of Andrew et al.~\cite{andrew2021differentially}, \
+Vanguard-FL supports three strategies for setting the clip bound across training rounds. 
+Under the quantile strategy of Andrew et al.~\cite{andrew2021differentially}, 
 the server decodes the noised count
 $\widehat{Z} = \sum_{u \in S} z_u + \text{noise}$ as a signed integer and sets
 \[
@@ -604,11 +600,10 @@ so no individual norm is disclosed.
 The fixed strategy keeps $C_r$ constant, 
 removing the need for adaptive estimation. 
 The decay strategy follows the public schedule $C_{r+1} = \max(C_{\min}, 0.99\, C_r)$. 
-
-Unlike quantile-based approach, 
-both fixed and scheduled decay rely on predetermined values.
-Thus, neither of them requires the clipping indicator to be included in payload,
-avoiding additional privacy cost associated with releasing a noist clipping count.
+Unlike the quantile-based approach, 
+both the fixed and the decay strategies rely on predetermined values.
+Thus, neither of them requires the clipping indicator to be included in the payload,
+avoiding the additional privacy cost of releasing a noised clipping count.
 
 \section{Quantisation and Distributed Differential Privacy}\label{sec:quant-dp}
 
@@ -617,8 +612,7 @@ Therefore, before each clipped update can be masked and transmitted,
 it must be mapped into $\mathbb{Z}_q$. 
 Any noise added for differential privacy must also be integer-valued. 
 In addition, the sum of the updates and noise 
-must wrap around the modulus to prevent overflow during aggregation~\cite{kairouz2021distributed,agarwal2021skellam}. 
-
+must not wrap around the modulus during aggregation~\cite{kairouz2021distributed,agarwal2021skellam}. 
 Throughout, $m$ is the number of coordinates a client sends after Rand-K, 
 $C_r$ is the clip bound in round $r$ and $\kappa$ is the
 noise multiplier.
@@ -636,17 +630,17 @@ each client scales its update $g_u$ by a quantisation factor $\alpha$:
 \]
 The denominator accounts for two components that may contribute to the magnitude of aggregated result.
 The first term of the denominator bounds the signal on any coordinate of the sum. 
-The second reserves $h$ standard deviations additional space for the noise of all $N$ clients; 
+The second reserves room for $h$ standard deviations of the noise of all $N$ clients. 
 The $-N$ in the numerator covers one rounding unit per client, 
 providing additional allowance for rounding errors. 
 The decoded sum therefore lies in $(-q/2, q/2)$ 
 and can be read back as a signed integer without wrap-around. 
 
-Quantisation uses stochastic rounding rather than conventional rounding to nearest integer. 
+Quantisation uses stochastic rounding rather than conventional rounding to the nearest integer. 
 For a scaled value $\alpha x$, the quantised result is generated as
 $\lfloor \alpha x \rfloor + \operatorname{Bernoulli}(\alpha x - \lfloor \alpha x \rfloor)$, 
 which is unbiased 
-because the fractional component determines the probability of the rounding upwards. 
+because the fractional component determines the probability of rounding up. 
 
 However, when noise is added, 
 ordinary stochastic rounding is not sufficient to establish the required sensitivity bound.
@@ -672,21 +666,21 @@ which has variance $2\mu$~\cite{agarwal2021skellam}, with
 \[
 \mu = \frac{(\kappa\, \alpha\, C_r)^2}{2 L_h}.
 \]
-The noise cohort $L_h = \max(1, L - \lceil \gamma N \rceil)$ is the number of honest survivors 
-Every accepted round has at least $L$ survivors, 
+The noise cohort $L_h = \max(1, L - \lceil \gamma N \rceil)$ is the number of survivors guaranteed to be honest: 
+every accepted round has at least $L$ survivors, 
 of which at most $\lceil \gamma N \rceil$ are corrupt, 
 and a corrupt client can reveal its own noise to the server. 
 
-An important propertu of Skellam distribution is that it is closed under summation~\cite{agarwal2021skellam}, 
+An important property of the Skellam distribution is that it is closed under summation~\cite{agarwal2021skellam}, 
 so the honest survivors alone contribute a Skellam noise of
 total variance at least $(\kappa \alpha C_r)^2$.
-After decoding and dividing by quantisation factor of $\alpha$, 
-this corrsponds to a noise standard deviation $\kappa C_r$. 
+After decoding and dividing by the quantisation factor $\alpha$, 
+this corresponds to a noise standard deviation $\kappa C_r$. 
 More survivors only add noise. 
 As the noise is added inside the mask, 
 the server only ever sees the noised sum 
-but not distinguish individual noise contributions from the masked updates. 
-This allow Vanguard-FL to achieve central differential privacy without a trusted aggregator. 
+and cannot separate individual noise contributions from the masked updates. 
+This allows Vanguard-FL to achieve a central differential privacy guarantee without a trusted aggregator. 
 Decoding and the model update are post-processing of the noisy sum 
 and cost no further privacy~\cite{dwork2014algorithmic}.
 
@@ -698,20 +692,20 @@ with its own Skellam noise $\nu'_u$ of variance $\sigma_b^2 / L_h$ (by default
 $\sigma_b = \max(1, L_h/20)$). 
 As in Andrew et al., the count of clients within the clip must itself be noised 
 to prevent the release of an unprotected clipping statistic.
-Thus it spends part of the privacy budget that must be included in the overall privacy accounting. 
+Thus, it spends part of the privacy budget that must be included in the overall privacy accounting. 
 When the clip is fixed or follows a public schedule, the indicator is unnecessary 
-because clipping bound does not depend on the observed distribution of client update norms. 
+because the clipping bound does not depend on the observed distribution of client update norms. 
 In these cases, the client sends 0, so it costs no privacy.
 
 \textbf{Privacy accounting.}
 Adjacency is the addition or removal of one client (user-level privacy). 
 Under conditional rounding, 
 one client's transmitted vector has $L_2$ sensitivity $\Delta_2 = B$. 
-Since the transmitted values are integer, its
+Since the transmitted values are integers, its
 $L_1$ sensitivity can also be bounded by $\Delta_1 = \min(\sqrt{m}\,B,\ B^2)$. 
 These sensitivity bounds are used to calculate the privacy cost 
 of each completed aggregation round.
-The protocol adopts in R\'enyi differential privacy (RDP)~\cite{mironov2017renyi} 
+The protocol adopts R\'enyi differential privacy (RDP)~\cite{mironov2017renyi} 
 to account for privacy loss across multiple rounds. 
 With guaranteed noise variance $V = (\kappa \alpha C_r)^2$ on each
 coordinate of the sum, 
@@ -723,17 +717,16 @@ written here in terms of $V = 2\mu$:
 \varepsilon_g(\lambda) = \frac{\lambda \Delta_2^2}{2V}
 + \min\left\{ \frac{(2\lambda - 1)\Delta_2^2 + 6\Delta_1}{4V^2},\; \frac{3\Delta_1}{2V} \right\}.
 \]
-Here $\lambda$ denotes the R\'enyi order, should not confused with the survival fraction. 
+Here $\lambda$ denotes the R\'enyi order, not to be confused with the survival fraction. 
 When the indicator is sent, it
 adds the same expression with $\Delta_1 = \Delta_2 = 1$ and $V = \sigma_b^2$. 
-The resulting privacy costs are then combined with gradient-related cost.
+This cost is added to that of the gradient coordinates.
 
 One advantage of RDP is that privacy losses from multiple training rounds 
 can be accumulated additively~\cite{mironov2017renyi}. 
-Thus the costs of the completed rounds are summed. 
+Thus, the costs of the completed rounds are summed. 
 An abandoned round does not release an aggregate 
 and therefore does not consume any privacy budget. 
-
 After accounting for all completed rounds, 
 the total is converted once to $(\varepsilon, \delta_{\mathrm{DP}})$-DP
 with the bound of Canonne et al.~\cite[Prop.~12]{canonne2020discrete}, 
@@ -751,9 +744,9 @@ $\delta_{\mathrm{DP}} = 10^{-5}$.
 
 \textbf{Calibration.}
 The noise multiplier $\kappa$ must be selected before training 
-so that the overall privacy expenditure remains within specified target.
+so that the overall privacy expenditure remains within the specified target.
 Given a target $\varepsilon$ and a planned number of rounds $T$, 
-Vanguard-FL determines smallest $\kappa$ satisfying
+Vanguard-FL determines the smallest $\kappa$ satisfying
 $\varepsilon(\kappa, T) \le \varepsilon_{\mathrm{target}}$. 
 This approach is suitable because $\varepsilon$ decreases as $\kappa$ grows.
 A larger value of $\kappa$ introduces more noise into the aggregated updates,
@@ -761,7 +754,7 @@ reducing the privacy loss.
 $\kappa$ is found by bisection on a log scale over $[10^{-3}, 10^{3}]$. 
 An additional consideration is that $\alpha$ depends on $\kappa$ 
 through the headroom term.
-Thus, $\alpha$ is recomputed at every step rather than as a constant.
+Thus, $\alpha$ is recomputed at every step rather than treated as a constant.
 This ensures that the selected noise multiplier and quantisation factor 
 remain consistent with the required privacy and numerical constraints.
 
@@ -784,28 +777,28 @@ and every pairwise mask cancels in the sum.
 \textbf{Self-masks.}
 In addition to pairwise masking, 
 client $u$ also expands its own seed into $p_u = \op{PRG}(b_u, \lbl{selfmask} \| r)$. 
-Unlike pairwise mask, the self-mask protects a client against direct inspection by the sever.
-This is important when a malicious server wrongly declares it dropped
-and attempt to reconstruct its pairwise masks~\cite{bonawitz2017practical}. 
+The self-mask protects a client whose pairwise masks the server has reconstructed.
+This is important when a malicious server wrongly declares the client dropped
+and reconstructs its pairwise masks~\cite{bonawitz2017practical}. 
 Both pairwise and self-masks are expanded to $m + 1$ coordinates. 
 The PRG is implemented by expanding HKDF-SHA256 into an AES-256-CTR keystream. 
 Every key derivation passes a purpose-specific label,
 and for masks the round number, to HKDF as its context string. 
-This separation ensures that keys derived for different purposes or rounds are independent~\cite{krawczyk2010hkdf},  
-thus masks are not reused across rounds. 
+This separation ensures that keys derived for different purposes or rounds are independent~\cite{krawczyk2010hkdf}, 
+so masks are not reused across rounds. 
 
 An important design consideration is that 
 the keystream does not depend on the model. 
-Including $h_r$ in mask would let a server
+Including $h_r$ in the mask derivation would let a server
 send two clients slightly different models 
 and break the cancellation of their shared mask. 
 Instead, Vanguard-FL keeps mask generation independent of the model 
-and relies on payload signature to bind each submitted update 
+and relies on the payload signature to bind each submitted update 
 to the correct round and model version.
 
 \textbf{Share encryption.}
 Vanguard-FL uses Shamir secret sharing to distribute the information required
-for recovering client mass when participants drop out.
+for recovering client masks when participants drop out.
 Client $u$ splits $b_u$ and $sk_u$ into Shamir shares 
 of threshold $t$ over $\mathbb{F}_P$, 
 one share of each per neighbour. 
@@ -813,8 +806,7 @@ For each neighbour $v$, it combines its two shares for $v$ as a single bundle
 $b_{u,v} \| sk_{u,v}$ and encrypts the bundle with AES-GCM under the key
 $\mathrm{HKDF}(\mathrm{X25519}(ck_u, cpk_v), \lbl{share-enc})$, 
 with $(r, u, v)$ as associated data. 
-
-This arrangement therefore allows the server to relay a share 
+The server can therefore relay a share 
 but cannot read, replay or misattribute it. 
 The share key comes from the communication keypair 
 and the mask seed from the per-round mask keypair, 
@@ -829,8 +821,7 @@ client $u$ forms $x_u = \left(Q(g_u) + \nu_u \,\|\, z_u + \nu'_u\right)$
 \[
 y_u = x_u + p_u + \sum_{v \in \Nb(u)} p_{u,v} \pmod q,
 \]
-together with the signature $\mathrm{Sign}(gk_u,\ \lbl{payload} \| r \| h_r \| H(y_u))$, 
-
+together with the signature $\mathrm{Sign}(gk_u,\ \lbl{payload} \| r \| h_r \| H(y_u))$.
 The signature serves two purposes.
 First, it allows the server to verify the origin and integrity of the submitted payload. 
 Second, it binds the payload to both the round and the model.
@@ -838,37 +829,37 @@ This prevents a valid payload from being reused in another round
 or associated with a different model version.
 
 \textbf{Integrity check and roster.}
-Adter receiving the masked payloads, 
-the server peforms an initial integirty check 
+After receiving the masked payloads, 
+the server performs an initial integrity check 
 before determining which clients have successfully participated in the round.
 The server discards payloads for the wrong round, 
 for a model other than the one it broadcast, 
 or whose signature fails under the client's verified signing key. 
 The remaining clients form the surviving set $S$, 
 and the rest of $\Ur$ form $D$.
-The server the  signs and broadcasts the roster $(S, D)$ to participating clients. 
+The server then signs and broadcasts the roster $(S, D)$ to participating clients. 
 The roster determines how the unmasking process will proceed, 
 particularly which secret shares each client is permitted to release.
 
 \textbf{Verification and share release.}
 Before releasing any secret shares, 
-each surviving client verifies the roster signature .
+each surviving client verifies the roster signature.
 It also checks that it has not already answered a
 different roster this round, that $S \cap D = \emptyset$ and $S \cup D \subseteq \Ur$, and that
 $|S| \ge L$ and $|S| \ge \lambda |\Ur|$. 
 
-These checks provide an additional layer of protection against malicious server 
-attempting to manipulate the maskinbg stage.
+These checks provide an additional layer of protection against a malicious server 
+attempting to manipulate the unmasking stage.
 Without the cohort check, a server could accept a single
 payload, declare every other client dropped, 
 and receive shares of the victim's self-seed alongside
 shares of every other client's mask key. 
-By combining shares of selected client's self-mask seed with shares of the other clients' mask private keys, 
-the server could remove the masks protecting that client's update and recover it the clear. 
+By combining shares of the selected client's self-mask seed with shares of the other clients' mask private keys, 
+the server could remove the masks protecting that client's update and recover it in the clear. 
 Bonawitz et al.\ address the same threat with an extra consistency-check round, 
 in which users sign the survivor set
-and abort if the cohort is too small that it has fewer than $t$ users~\cite[Fig.~4, Round~3]{bonawitz2017practical}, 
-Lotto~\cite{jiang2024lotto}, on the other hand focuses on verifiable participant selection. 
+and abort if it has fewer than $t$ users~\cite[Fig.~4, Round~3]{bonawitz2017practical}. 
+Lotto~\cite{jiang2024lotto}, on the other hand, makes participant selection itself verifiable. 
 Vanguard-FL adopts a different approach by folding the check directly into the unmasking round. 
 Each client checks the minimum cohort $L$ and survival fraction
 $\lambda$ before releasing any share. 
@@ -888,25 +879,25 @@ obtaining both the material to remove a client's self-mask and the material to r
 masks.
 
 \textbf{Reconstruction.}
-After receving the released shares, 
+After receiving the released shares, 
 the server reconstructs the required secrets using Shamir secret sharing.
 For every survivor, and for every dropped client with at least one surviving neighbour, 
 the server needs $t$ shares. 
-Reconstruction of secret is performed through Lagrange interpolation at $x = 0$. 
+Each secret is reconstructed by Lagrange interpolation at $x = 0$. 
 To improve computational efficiency, 
-the server cached Lagrange basis coefficients 
+the server caches the Lagrange basis coefficients 
 associated with the contributing shareholders.
-The coefficients depends only on which shareholders contributed 
-rather than particular secret being reconstructed, 
+The coefficients depend only on which shareholders contributed, 
+rather than on the particular secret being reconstructed, 
 thus they can be reused across multiple reconstruction operations and subsequent rounds.
 This reduces the cost per secret from $O(t^2)$ to $O(t)$. 
 The server then subtracts every self-mask and
-the uncancelled pairwise masks of dropped clients.  
-The resultingh aggregate can then be decoded as signed integers modulo $q$, 
-and divides by $\alpha$ to recover corresponding floating-point aggregate. 
+the uncancelled pairwise masks of dropped clients. 
+The resulting aggregate is then decoded as signed integers modulo $q$ 
+and divided by $\alpha$ to recover the corresponding floating-point aggregate. 
 Importantly, the differential privacy noise is not removed. 
-The server therefore only obtains the nosed aggregate 
-rather than exact sum of original client updates.
+The server therefore only obtains the noised aggregate 
+rather than the exact sum of original client updates.
 The model then moves by the mean over $S$ of the decoded sum, 
 placed back on the coordinates $I_r$. 
 The resulting model becomes the starting point for the next training round.
@@ -921,10 +912,10 @@ because such a sum could expose information about a small group of participants,
 isolating an individual update. 
 It would also invalidate the differential privacy analysis, 
 which assumes at least $L_h$ honest noise contributions.
-When an abort occurs, the protocol preserves the state of previous successful round. 
+When an abort occurs, the protocol preserves the state of the previous successful round. 
 The model and the residuals stay as they were, 
-no privacy budget is spent because no aggregate is released. 
-Clients subsequenly retrain from the same model in the next round. 
+and no privacy budget is spent because no aggregate is released. 
+Clients subsequently retrain from the same model in the next round. 
 This ensures that an unsuccessful aggregation does not introduce 
 an unintended model update 
 or affect the accumulated privacy accounting.
